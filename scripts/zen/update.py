@@ -111,7 +111,7 @@ def build_app(repo, source, out, release, build, sha, tag):
           "gpui_macos/runtime_shaders,gpui_platform/runtime_shaders", "--",
           "zen", "auto_hide", "full_width", "band_peek", "rail_tab", "rail_sidebar",
           "band_mode", "strip_layout")
-    local("scripts/build-gpui-macos.sh", "--dev-fast", "--strict-engine",
+    local("scripts/build-gpui-macos.sh", "--dev-fast", "--runtime-shaders", "--strict-engine",
           "--engine-commit", tag, "--out", out)
     if git(source, "status", "--porcelain", "--untracked-files=no"):
         raise RuntimeError("Build modified tracked files")
