@@ -10,7 +10,7 @@ use gpui::{
     Window, anchored, deferred, div, point, prelude::*,
 };
 
-use super::BarCtx;
+use super::{BarCtx, BarUi};
 use crate::content::split_view::visible_pane_rects;
 use crate::content::toolbar::lower_pane_bar;
 use crate::pages::bookmarks::{edits, model, resolved_url, tree_row};
@@ -119,29 +119,22 @@ fn active_pane(c: &Chrome) -> Option<PaneBar> {
 }
 
 pub fn toolbar_anchor(layout: &ChromeLayout, bookmarks_bar: f32, pane: Option<PaneBar>) -> Anchor {
-    if let Some(band_bar) = layout.band_toolbar_rect() {
-        return Anchor::Right {
-            top: band_bar.bottom() - BELOW_TOOLBAR,
-            right: (layout.width - band_bar.right()) + RIGHT_INSET,
-        };
-    }
     let card = layout.card;
-    let toolbar_bottom = card.y + layout.toolbar - bookmarks_bar;
-    let Some(PaneBar { rect, bar }) = pane.filter(|_| !layout.page_full_screen) else {
-        return Anchor::Right {
-            top: toolbar_bottom - BELOW_TOOLBAR,
-            right: (layout.width - (card.x + card.w)) + RIGHT_INSET,
-        };
-    };
-    let pane_right = (card.x + rect.x + rect.w).clamp(card.x, card.x + card.w);
-    let bar_bottom = if rect.y > 0.5 {
-        card.y + layout.toolbar + rect.y + bar
-    } else {
-        toolbar_bottom
-    };
+    let mut top = card.y + layout.toolbar - bookmarks_bar - BELOW_TOOLBAR;
+    let mut edge = card.right();
+    if let Some(band) = layout.band_toolbar_rect() {
+        top = band.bottom() - BELOW_TOOLBAR;
+        edge = band.right();
+    } else if let Some(PaneBar { rect, bar }) = pane.filter(|_| !layout.page_full_screen) {
+        if rect.y > 0.5 {
+            top = card.y + layout.toolbar + rect.y + bar - BELOW_TOOLBAR;
+        }
+        top = top.clamp(0.0, layout.height.max(0.0));
+        edge = (card.x + rect.x + rect.w).clamp(card.x, card.right());
+    }
     Anchor::Right {
-        top: (bar_bottom - BELOW_TOOLBAR).clamp(0.0, layout.height.max(0.0)),
-        right: (layout.width - pane_right) + RIGHT_INSET,
+        top,
+        right: layout.width - edge + RIGHT_INSET,
     }
 }
 
@@ -150,6 +143,7 @@ pub struct Fields {
     pub url: Entity<TextInput>,
     pub folder: Option<BookmarkId>,
     pub expanded: HashSet<BookmarkId>,
+    take_focus: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -299,6 +293,7 @@ pub fn open_editor(
             name: name.clone(),
             url,
             folder: chosen,
+            take_focus: false,
             _subscriptions: subscriptions,
         },
     };
@@ -329,6 +324,7 @@ pub fn open_added(
             name: name.clone(),
             url,
             folder,
+            take_focus: false,
             _subscriptions: subscriptions,
         },
     };
@@ -348,6 +344,7 @@ pub fn open_all_tabs(ctx: &BarCtx, tabs: Vec<(String, String)>, window: &mut Win
             name: name.clone(),
             url,
             folder,
+            take_focus: false,
             _subscriptions: subscriptions,
         },
     };
@@ -546,9 +543,17 @@ pub fn prompt_new_folder_for(
     });
 }
 
+fn take_prompt(ui: &mut BarUi) -> Option<FolderPrompt> {
+    let prompt = ui.prompt.take()?;
+    if let Some(dialog) = ui.dialog.as_mut() {
+        dialog.fields_mut().take_focus = true;
+    }
+    Some(prompt)
+}
+
 pub fn cancel_prompt(ctx: &BarCtx, cx: &mut App) {
     ctx.ui.update(cx, |ui, cx| {
-        ui.prompt = None;
+        take_prompt(ui);
         cx.notify();
     });
 }
@@ -556,7 +561,7 @@ pub fn cancel_prompt(ctx: &BarCtx, cx: &mut App) {
 pub fn submit_prompt(ctx: &BarCtx, cx: &mut App) {
     let Some(prompt) = ctx.ui.update(cx, |ui, cx| {
         cx.notify();
-        ui.prompt.take()
+        take_prompt(ui)
     }) else {
         return;
     };
@@ -770,7 +775,13 @@ pub fn render(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
-    let _ = window;
+    let refocus = ctx.ui.update(cx, |ui, _| {
+        let fields = ui.dialog.as_mut()?.fields_mut();
+        std::mem::take(&mut fields.take_focus).then(|| fields.name.clone())
+    });
+    if let Some(name) = refocus {
+        focus_input(&name, window, cx);
+    }
     let p = ctx.p;
     let ui = ctx.ui.read(cx);
     let dialog = ui.dialog.as_ref()?;

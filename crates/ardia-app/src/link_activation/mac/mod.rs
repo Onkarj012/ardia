@@ -10,11 +10,11 @@ use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
 use objc2_foundation::NSPoint;
 
-use super::*;
 use crate::coordinator::AppCoordinator;
 use crate::counted::main_queue::{later_on_main, soon_on_main};
 use crate::counted::token;
-use crate::main_thread::mac::{app, app_active, on_main_thread};
+use crate::link_activation::*;
+use crate::main_thread::mac::{app, app_active, app_in_front, on_main_thread};
 
 mod order;
 mod raise;
@@ -104,7 +104,7 @@ fn links_open_in_little_ardia() -> bool {
 fn little_links_possible() -> bool {
     coordinator().is_some_and(|c| {
         let state = c.store().snapshot();
-        super::little_links_possible(
+        crate::link_activation::little_links_possible(
             state.settings.open_links_in_little_ardia,
             &state.air_traffic,
         )
@@ -213,9 +213,12 @@ pub fn little_opened(coordinator: &AppCoordinator, window: &ardia_state::WindowI
 
 fn activate_summoned(window: &AnyObject) {
     let app = app();
-    if app.is_null() || app_active() {
+    if app.is_null() || app_in_front() {
         return;
     }
+    ardia_engine::macos::platform::bring_little_window_here(ardia_engine::NativeWindowHandle(
+        std::ptr::from_ref(window).cast_mut().cast(),
+    ));
     let now = Instant::now();
     with(|order| {
         order.shortcut_at = Some(now);

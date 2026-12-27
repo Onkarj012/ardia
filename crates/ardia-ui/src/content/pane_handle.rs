@@ -1,7 +1,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use ardia_state::model::EffectiveLayout;
 use ardia_state::tabs::Tab;
 use ardia_state::{BrowserState, TabId};
 use ardia_theme::tokens::space;
@@ -20,7 +19,7 @@ use crate::primitives::controls::hover_fill_tween;
 use crate::primitives::tokens::Tween;
 use crate::scale::px;
 use crate::window::chrome::Chrome;
-use crate::window::layout::{ChromeLayout, Rect};
+use crate::window::layout::Rect;
 use crate::window::page_overlays::{HAIRLINE, HudShape, hud_radius};
 
 pub const USES: &str = "split_pane_handle_uses";
@@ -80,17 +79,13 @@ fn peek_covers(state: &BrowserState, window: &str) -> bool {
     state.shown_peek(window).is_some()
 }
 
-fn toolbarless(layout: &ChromeLayout) -> bool {
-    layout.layout == EffectiveLayout::ArcSidebar || layout.in_band()
-}
-
 pub fn watches(
     state: &BrowserState,
     window: &str,
-    layout: &ChromeLayout,
+    toolbarless: bool,
     page_full_screen: bool,
 ) -> bool {
-    toolbarless(layout)
+    toolbarless
         && !page_full_screen
         && !peek_covers(state, window)
         && state
@@ -105,7 +100,7 @@ pub fn pane_handles(
     hovered: Option<&TabId>,
 ) -> Option<AnyElement> {
     let window = c.window.id.as_str();
-    let toolbarless = toolbarless(c.layout);
+    let toolbarless = c.layout.toolbarless();
     let covered = peek_covers(c.state, window);
     let in_split = panes.len() > 1;
     let plate = crate::window::caption_buttons::page_corner_plate(c.layout)

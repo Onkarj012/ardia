@@ -314,9 +314,15 @@ pub fn migration_app(bench: &mut Bench) -> Arc<crate::coordinator::AppCoordinato
     let (store, _) =
         ardia_state::BrowserStore::open(ardia_state::DataDir::new(&bench.data), Default::default())
             .unwrap();
+    let engine = ardia_engine::MockBrowserEngine::started();
+    engine.set_service_handler("ac_cli_control", |_, args| {
+        let on = args.get("on").and_then(serde_json::Value::as_bool) == Some(true);
+        let state = if on { "on" } else { "off" };
+        Ok(serde_json::json!({ "state": state, "connections": 0, "generation": 1 }))
+    });
     let app = crate::coordinator::AppCoordinator::new(
         Arc::new(store),
-        Arc::new(ardia_engine::MockBrowserEngine::started()),
+        Arc::new(engine),
         crate::CoordinatorConfig::default(),
     );
     let catalog = bench.manager.official_catalog();
@@ -424,6 +430,7 @@ fn command_line_updates_restore_an_automatic_off_but_respect_stop() {
             version
         );
         assert!(bench.manager.is_running("cli"));
+        settle(&bench.manager);
         assert_eq!(app.program_control_on(), !stopped);
     }
     app.retire_plugins_v3();
@@ -839,9 +846,7 @@ fn an_update_whose_receipt_cant_be_written_puts_the_earlier_copy_back() {
     bench
         .manager
         .set_official_catalog(vec![entry(&second, None)]);
-    let blocker =
-        receipts_path(&bench.data).with_extension(format!("json.{}.tmp", std::process::id()));
-    std::fs::create_dir_all(&blocker).unwrap();
+    let _refused = ardia_fs::durable::refuse_writes_to(&receipts_path(&bench.data));
     let failed = bench
         .manager
         .install_official_archive("cli", &saved(&bench, &second))

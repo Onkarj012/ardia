@@ -143,7 +143,7 @@ impl LayoutInput {
                 if self.layout == EffectiveLayout::Sidebar
                     && self.has_sidebar
                     && !self.page_full_screen
-                    && !self.field_hidden =>
+                    && !self.address.field_hidden() =>
             {
                 toolbar::REGULAR.height + bookmarks.max(0.0)
             }
@@ -178,9 +178,10 @@ impl ChromeLayout {
     }
 
     pub fn has_toolbar(&self) -> bool {
-        self.toolbar > 0.0 || self.band > 0.0 || self.band_layout.peek.is_some()
+        self.toolbar_row > 0.0 || self.band > 0.0 || self.band_layout.peek.is_some()
     }
 
+    #[cfg(test)]
     pub fn band_peek_shown(&self) -> f32 {
         let Some(peek) = self.band_layout.peek else {
             return 0.0;

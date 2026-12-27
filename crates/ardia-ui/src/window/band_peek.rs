@@ -232,7 +232,7 @@ impl BrowserWindowView {
             || self.host.extension_popup(&self.window_id).is_some()
             || self.host.pin_dialog_open(&self.window_id)
             || self.host.extension_install(&self.window_id).is_some()
-            || self.site.zoom_bubble
+            || self.site.zoom_bubble()
             || self.ui.menu.is_some()
             || crate::window::hover_hold::native_menu_shown_in(self.gpui_window)
             || bookmarks_held

@@ -1,4 +1,4 @@
-use super::Tx;
+use super::{ActionError, Topics, Tx};
 use crate::ids::WindowId;
 use crate::model::{EffectiveLayout, Frame, TabLayout};
 use crate::settings::{AddressBar, Settings};
@@ -8,6 +8,36 @@ use serde::Deserialize;
 use std::sync::Arc;
 
 impl BrowserState {
+    pub fn full_width_band_active(&self, window: &str) -> bool {
+        self.settings.full_width_toolbar
+            && self.effective_layout(window) == EffectiveLayout::Sidebar
+            && self
+                .windows
+                .get(window)
+                .is_some_and(|w| w.kind.shows_sidebar())
+            && !self.minimalism_in(window)
+    }
+
+    pub fn sidebar_style(&self, window: &str) -> crate::settings::SidebarStyle {
+        self.windows
+            .get(window)
+            .and_then(|w| w.sidebar_style)
+            .unwrap_or(self.settings.sidebar_style)
+    }
+
+    pub fn default_auto_hides_tabs(&self, window: &str) -> bool {
+        self.settings.auto_hide_tabs
+            || (self.full_width_band_active(window)
+                && self.settings.auto_hide_chrome.hides_sidebar())
+    }
+
+    pub fn auto_hides_tabs(&self, window: &str) -> bool {
+        self.windows
+            .get(window)
+            .and_then(|w| w.auto_hide_tabs)
+            .unwrap_or_else(|| self.default_auto_hides_tabs(window))
+    }
+
     pub fn last_window_placement(&self) -> Option<WindowPlacement> {
         let saved = self.persisted.extra.get(LAST_WINDOW_PLACEMENT)?;
         WindowPlacement::deserialize(saved)
@@ -17,6 +47,20 @@ impl BrowserState {
 }
 
 impl Tx<'_> {
+    pub(super) fn toggle_sidebar(&mut self, window: &WindowId) -> Result<(), ActionError> {
+        let hidden = self.s.auto_hides_tabs(window.as_str());
+        self.edit_window(window, Topics::WINDOWS, |w| {
+            w.auto_hide_tabs = Some(!hidden)
+        })?;
+        Ok(())
+    }
+
+    pub(super) fn toggle_sidebar_style(&mut self, window: &WindowId) -> Result<(), ActionError> {
+        let next = self.s.sidebar_style(window.as_str()).toggled();
+        self.edit_window(window, Topics::WINDOWS, |w| w.sidebar_style = Some(next))?;
+        Ok(())
+    }
+
     pub(super) fn is_last_main_window(&self, window: &WindowId) -> bool {
         self.s
             .windows

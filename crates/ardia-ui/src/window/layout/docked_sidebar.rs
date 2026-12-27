@@ -102,6 +102,32 @@ pub(super) fn place(
 }
 
 impl ChromeLayout {
+    pub fn resting_peek(&self) -> Rect {
+        let rest = resting_peek(
+            self.frame,
+            self.width,
+            self.height,
+            self.sidebar_width,
+            self.trailing,
+        );
+        super::full_width::shift_below(rest, self.band)
+    }
+
+    pub fn peek_shown(&self) -> f32 {
+        let Some(peek) = self.peek else {
+            return 0.0;
+        };
+        if self.float_morph > 0.0 {
+            return 1.0 + (self.float_peek - 1.0) * self.float_morph;
+        }
+        let rest = self.resting_peek().x;
+        let travel = peek.w + PEEK_OVERRUN;
+        if travel <= 0.0 {
+            return 1.0;
+        }
+        (1.0 - (peek.x - rest).abs() / travel).clamp(0.0, 1.0)
+    }
+
     pub(crate) fn area_beside_peek(&self) -> Option<Rect> {
         let panel = self.peek?;
         let (left, right) = if self.trailing {
@@ -110,6 +136,18 @@ impl ChromeLayout {
             (panel.right().max(0.), self.width)
         };
         Some(Rect::new(left, 0., (right - left).max(0.), self.height))
+    }
+
+    pub fn chrome_beside_card(&self) -> Rect {
+        let card = self.unreserved_card;
+        if self.strip.is_some() {
+            Rect::new(0.0, 0.0, self.width, card.y.max(0.0))
+        } else if self.trailing {
+            let left = card.right().min(self.width);
+            Rect::new(left, 0.0, self.width - left, self.height)
+        } else {
+            Rect::new(0.0, 0.0, card.x.max(0.0), self.height)
+        }
     }
 
     pub fn sidebar_uncovered(&self) -> bool {
@@ -124,6 +162,11 @@ impl ChromeLayout {
                 x: 0.0,
                 w: 0.0,
                 ..layout.card
+            },
+            unreserved_card: Rect {
+                x: 0.0,
+                w: 0.0,
+                ..layout.unreserved_card
             },
             held: HeldPageSpans::new(Rect::default(), 0.0),
             lights: None,

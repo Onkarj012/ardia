@@ -31,7 +31,11 @@ pub(super) fn shoot_the_full_width_toolbar() {
                 }
                 shot.settle();
                 let mode = if full { "zen" } else { "today" };
-                let bars = if bar == "always" { "bookmarks" } else { "nobar" };
+                let bars = if bar == "always" {
+                    "bookmarks"
+                } else {
+                    "nobar"
+                };
                 shot.save(&format!("zen-{mode}-{bars}-{appearance}"), 0, 2000);
             }
         }
