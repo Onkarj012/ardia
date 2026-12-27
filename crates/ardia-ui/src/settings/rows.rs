@@ -383,8 +383,7 @@ impl Row {
 }
 
 use super::platform_rows::{
-    ADDRESS_BAR_ACTION, AUTO_UPDATE_EXPLAINS, GLOWS, MAC_ONLY, PEEK_BUTTONS, SELECTED_TOP_APP,
-    WINDOW_BUTTONS,
+    ADDRESS_BAR_ACTION, AUTO_UPDATE_EXPLAINS, GLOWS, MAC_ONLY, SELECTED_TOP_APP, WINDOW_BUTTONS,
 };
 pub use super::platform_rows::{
     APP_ICON_PLACES, AUTO_UPDATE_TITLE, DesktopCapabilities, keys_for, shown_keys,

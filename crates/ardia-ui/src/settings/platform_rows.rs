@@ -53,11 +53,6 @@ pub(super) const SELECTED_TOP_APP: Options = &[
     ("fill", "Fill only"),
     ("outline", "Outline only"),
 ];
-pub(super) const PEEK_BUTTONS: Options = &[
-    ("top", "In the title bar"),
-    ("left", "On the left"),
-    ("right", "On the right"),
-];
 
 pub(super) fn full_width_toolbar_shown(
     settings: &ardia_state::settings::Settings,
