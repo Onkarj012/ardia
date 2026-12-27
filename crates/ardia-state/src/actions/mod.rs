@@ -546,6 +546,13 @@ impl<'a> Tx<'a> {
                 })
                 .map(|_| ())
             }
+            Action::ToggleSidebarStyle { window } => {
+                let next = self.s.sidebar_style(window.as_str()).toggled();
+                self.edit_window(&window, Topics::WINDOWS, |w| {
+                    w.sidebar_style = Some(next);
+                })
+                .map(|_| ())
+            }
             Action::SetLastTabKeepsWindow { keeps } => {
                 self.s.last_tab_keeps_window = keeps;
                 self.out.changes.note(Topics::LIVE, true);

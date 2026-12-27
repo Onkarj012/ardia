@@ -135,6 +135,9 @@ pub const DESCRIBED: &[(&str, &str)] = &[
     ("pageScrollBars", "must be system or thin"),
     ("addressBar", "must be toolbar or sidebar"),
     ("compactToolbar", "must be true or false"),
+    ("fullWidthToolbar", "must be true or false"),
+    ("sidebarStyle", "must be full or icons"),
+    ("autoHideChrome", "must be off, toolbar, sidebar or both"),
     ("addressBarButtons", "must be hover or always"),
     (
         "addressBarAction",

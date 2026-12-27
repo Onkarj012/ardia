@@ -234,7 +234,7 @@ pub(crate) fn pick_on_click(
     }
 }
 
-fn pick(
+pub(super) fn pick(
     c: &Chrome,
     tab: &Tab,
     defer_pick: bool,
@@ -279,7 +279,7 @@ fn pick(
     }
 }
 
-fn menu(
+pub(super) fn menu(
     c: &Chrome,
     tab: &Tab,
 ) -> impl Fn(&MouseDownEvent, &mut gpui::Window, &mut gpui::App) + 'static {
@@ -297,7 +297,7 @@ fn menu(
     }
 }
 
-fn middle_press(
+pub(super) fn middle_press(
     c: &Chrome,
     tab: &Tab,
 ) -> impl Fn(&MouseDownEvent, &mut gpui::Window, &mut gpui::App) + 'static {
@@ -306,7 +306,7 @@ fn middle_press(
     move |_, window, cx| emit.send(Msg::MiddlePressTab(id.clone()), window, cx)
 }
 
-fn middle_release(
+pub(super) fn middle_release(
     c: &Chrome,
     tab: &Tab,
 ) -> impl Fn(&gpui::MouseUpEvent, &mut gpui::Window, &mut gpui::App) + 'static {
@@ -324,7 +324,7 @@ fn middle_release(
     }
 }
 
-fn middle_cancel(
+pub(super) fn middle_cancel(
     c: &Chrome,
     tab: &Tab,
 ) -> impl Fn(&gpui::MouseUpEvent, &mut gpui::Window, &mut gpui::App) + 'static {
@@ -423,7 +423,7 @@ fn title_element_with(
     row_title_label(title, marks.title_ink(color), c.look, row_look::quiet(c))
 }
 
-fn icon_slot(
+pub(super) fn icon_slot(
     c: &Chrome,
     tab: &Tab,
     active: bool,
@@ -1960,7 +1960,7 @@ fn split_row_preview(
         .into_any_element()
 }
 
-fn new_tab_tooltip(c: &Chrome) -> String {
+pub(super) fn new_tab_tooltip(c: &Chrome) -> String {
     let title = match crate::keybindings::hint(c.state, "newTab") {
         Some(keys) => format!("New Tab {keys}"),
         None => "New Tab".to_owned(),

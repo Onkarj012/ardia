@@ -23,6 +23,7 @@ mod tab_motion;
 mod tab_status;
 mod theme_ink;
 mod top_apps;
+mod zen_preview;
 
 use fixtures::*;
 use input::*;
@@ -280,6 +281,8 @@ pub fn main() {
         return;
     }
     let films: &[(&str, fn())] = &[
+        ("zen-preview", zen_preview::shoot_the_full_width_toolbar),
+    ("zen-step-two", zen_preview::shoot_step_two),
         (
             "favicon-contrast",
             favicons::shoot_favicon_contrast_on_dark_and_tinted_sidebars,

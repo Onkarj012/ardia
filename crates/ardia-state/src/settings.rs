@@ -42,6 +42,8 @@ string_enum!(BookmarksBar { Always = "always", NewTab = "newTab", Never = "never
 string_enum!(Appearance { Auto = "auto", Light = "light", Dark = "dark" } default Auto);
 string_enum!(PageScrollBars { System = "system", Thin = "thin" } default System);
 string_enum!(AddressBar { Toolbar = "toolbar", Sidebar = "sidebar" } default Toolbar);
+string_enum!(SidebarStyle { Full = "full", Icons = "icons" } default Full);
+string_enum!(AutoHideChrome { Off = "off", Toolbar = "toolbar", Sidebar = "sidebar", Both = "both" } default Off);
 string_enum!(AddressBarButtons { Hover = "hover", Always = "always" } default Hover);
 string_enum!(AddressBarAction { CopyLink = "copyLink", Bookmark = "bookmark", Share = "share", FindOnPage = "findOnPage" } default CopyLink);
 string_enum!(MinimalismPinnedIcons { Letters = "letters", Logos = "logos" } default Letters);
@@ -61,6 +63,29 @@ impl SelectedTabGlowSetting {
             SelectedTabGlowSetting::Soft => ardia_theme::SelectedTabGlow::Soft,
             SelectedTabGlowSetting::Off => ardia_theme::SelectedTabGlow::Off,
         }
+    }
+}
+
+impl SidebarStyle {
+    pub const fn is_icons(self) -> bool {
+        matches!(self, SidebarStyle::Icons)
+    }
+
+    pub const fn toggled(self) -> Self {
+        match self {
+            SidebarStyle::Full => SidebarStyle::Icons,
+            SidebarStyle::Icons => SidebarStyle::Full,
+        }
+    }
+}
+
+impl AutoHideChrome {
+    pub const fn hides_toolbar(self) -> bool {
+        matches!(self, AutoHideChrome::Toolbar | AutoHideChrome::Both)
+    }
+
+    pub const fn hides_sidebar(self) -> bool {
+        matches!(self, AutoHideChrome::Sidebar | AutoHideChrome::Both)
     }
 }
 
@@ -480,6 +505,9 @@ settings! {
     page_scroll_bars: "pageScrollBars" => PageScrollBars = PageScrollBars::System, any, true;
     address_bar: "addressBar" => AddressBar = AddressBar::Toolbar, any, true;
     compact_toolbar: "compactToolbar" => bool = false, any, true;
+    full_width_toolbar: "fullWidthToolbar" => bool = false, any, true;
+    sidebar_style: "sidebarStyle" => SidebarStyle = SidebarStyle::Full, any, true;
+    auto_hide_chrome: "autoHideChrome" => AutoHideChrome = AutoHideChrome::Off, any, true;
     address_bar_buttons: "addressBarButtons" => AddressBarButtons = AddressBarButtons::Hover, any, true;
     address_bar_action: "addressBarAction" => AddressBarAction = AddressBarAction::CopyLink, any, true;
     container_indicator: "containerIndicator" => ContainerIndicator = ContainerIndicator::Tint, any, true;
@@ -884,7 +912,7 @@ mod tests {
         keys.dedup();
         assert_eq!(keys.len(), SETTINGS.len());
         assert_eq!(Settings::from_value(Some(&Value::Object(fields))), defaults);
-        assert_eq!(SETTINGS.len(), 155);
+        assert_eq!(SETTINGS.len(), 158);
         assert_eq!(SETTINGS.iter().filter(|s| !s.config_file).count(), 19);
     }
 

@@ -8,7 +8,7 @@ pub(super) use super::card_change::{shown_page_ids_in, shown_pages_unchanged};
 use crate::scale::px;
 use crate::sidebar::motion_clock;
 use crate::window::place_at::PlaceAt;
-use ardia_state::model::{EffectiveLayout, SidebarSide};
+use ardia_state::model::EffectiveLayout;
 use ardia_state::omnibox::url::resolve_input;
 use ardia_state::tabs::{FindState, Tab};
 use ardia_state::windows::{CommandBarPlacementState, CommandBarState, NewTabTarget, Popover};
@@ -51,7 +51,7 @@ use crate::sidebar::{floating_sidebar, tab_strip};
 use crate::store_link::{StoreChange, StoreLink};
 use crate::window::backdrop::BackdropDriver;
 use crate::window::chrome::{Chrome, ChromeUi};
-use crate::window::layout::{ChromeLayout, FloatMorph, LayoutInput, Rect, chrome_layout_morphing};
+use crate::window::layout::{ChromeLayout, Rect};
 use crate::window::motion::{DockMove, Motion, dock_move};
 use crate::window::native_views::NativeViews;
 use crate::window::page_full_screen::entry_kind;
@@ -168,6 +168,7 @@ pub struct BrowserWindowView {
     pub(crate) peek_motion: crate::content::peek_motion::PeekDriver,
     pub(crate) capture: crate::window::capture::CaptureUi,
     pub(crate) sidebar_edge: crate::window::sidebar_peek::SidebarEdge,
+    pub(crate) band_peek: crate::window::band_peek::BandPeek,
     pub(crate) shown_profile: ProfileId,
     pub(crate) confirm_close: bool,
     pub(crate) layout: Option<ChromeLayout>,
@@ -198,7 +199,7 @@ pub struct BrowserWindowView {
     pane_hover: Option<TabId>,
     sidebar_state: Option<(Arc<BrowserState>, Rc<Sections>)>,
     applied_revision: u64,
-    gpui_window: gpui::WindowId,
+    pub(crate) gpui_window: gpui::WindowId,
     focus_watch: HashMap<TabId, (gpui::NativeViewId, Subscription)>,
     mounted_viewports: Vec<TabId>,
     stock_attached: Vec<TabId>,
@@ -579,6 +580,7 @@ impl BrowserWindowView {
             peek_motion: Default::default(),
             capture: crate::window::capture::CaptureUi::new(cx.focus_handle()),
             sidebar_edge,
+            band_peek: Default::default(),
             shown_profile: profile,
             confirm_close: false,
             layout: None,
@@ -776,9 +778,12 @@ impl BrowserWindowView {
     }
 
     fn rename_style(&self, target: &RenameTarget) -> InputStyle {
+        let id = self.window_id.as_str();
         let on_window_surface = matches!(target, RenameTarget::Tab(tab)
-            if self.state.effective_layout(self.window_id.as_str()) == EffectiveLayout::TopStrip
-                && self.state.active_tab(self.window_id.as_str()).is_some_and(|active| &active.id == tab));
+            if (self.state.effective_layout(id) == EffectiveLayout::TopStrip
+                && self.state.active_tab(id).is_some_and(|active| &active.id == tab))
+                || (self.state.full_width_band_active(id)
+                    && self.state.sidebar_style(id).is_icons()));
         let look = if on_window_surface {
             &self.look
         } else {
@@ -1679,7 +1684,12 @@ impl BrowserWindowView {
                     cx.notify();
                 }
             }
-            Msg::NativeMenuClosed => self.retry_page_focus_after_menu(window, cx),
+            Msg::NativeMenuClosed => {
+                if self.band_peek.is_out() {
+                    cx.notify();
+                }
+                self.retry_page_focus_after_menu(window, cx)
+            }
             Msg::NativePopoverClosed(generation) => {
                 self.native_popover_closed(generation, window, cx)
             }
@@ -1728,6 +1738,7 @@ impl BrowserWindowView {
             Msg::Rename(target) => self.start_rename(target, window, cx),
             Msg::EdgeHover(hovered) => self.sidebar_edge_strip(hovered, window, cx),
             Msg::EdgeLeftOuterEdge => self.sidebar_edge_left_outer_edge(window, cx),
+            Msg::BandEdgeHover(hovered) => self.band_edge_hover(hovered, window, cx),
             Msg::PaneHover(pane) => {
                 if self.pane_hover != pane {
                     self.pane_hover = pane;
@@ -2124,6 +2135,7 @@ impl BrowserWindowView {
     }
 
     pub(crate) fn open_panel_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.reveal_band_for_focus(window, cx);
         if self.empty_card_takes_the_command_key() {
             self.open_panel_placed(true, None, None, window, cx);
             return;
@@ -2275,6 +2287,9 @@ impl BrowserWindowView {
             window: self.window_id.clone(),
             state: request,
         });
+        if placement == CommandBarPlacementState::Field {
+            self.reveal_band_for_focus(window, cx);
+        }
         self.prepare_panel(initial, target, placement, window, cx);
         self.peek_focus = self.shown_peek_focus();
         let (revision, next) = self.host.store().current();
@@ -4022,7 +4037,7 @@ impl BrowserWindowView {
         window.is_fullscreen() || self.page_full_screen.acted()
     }
 
-    fn full_screen_page(&self) -> Option<&Arc<Tab>> {
+    pub(super) fn full_screen_page(&self) -> Option<&Arc<Tab>> {
         self.state.fullscreen_tab(self.window_id.as_str())
     }
 
@@ -4330,7 +4345,7 @@ impl BrowserWindowView {
         }
     }
 
-    fn inset(&self, window: &Window, menu_bar_shown: bool) -> f32 {
+    pub(super) fn inset(&self, window: &Window, menu_bar_shown: bool) -> f32 {
         let full_screen = self.window_full_screen(window);
         self.state.page_frame_inset_under_menu_bar(
             self.window_id.as_str(),
@@ -4365,58 +4380,6 @@ impl BrowserWindowView {
             .state
             .page_frame_inset_under_menu_bar(id, true, menu_bar_shown);
         (inset <= 0.0, inset > 0.0)
-    }
-
-    fn compute_layout(
-        &mut self,
-        window: &Window,
-        now: Instant,
-        menu_bar_shown: bool,
-    ) -> ChromeLayout {
-        self.settle_float_morph(now);
-        let (width, height) = crate::scale::logical_size(window.viewport_size());
-        let id = self.window_id.as_str();
-        let layout = self.state.effective_layout(id);
-        let sidebar_width = self
-            .ui
-            .sidebar_drag
-            .unwrap_or_else(|| self.state.sidebar_width(Some(width)));
-        let corner = crate::window::layout::window_corner_in(self.host.window_corner(window));
-        let morph = FloatMorph {
-            float: self.float_morph.value(now),
-            peek: self.float_peek.value(now),
-        };
-        let computed = chrome_layout_morphing(
-            LayoutInput {
-                width,
-                height,
-                layout,
-                inset: self.inset(window, menu_bar_shown),
-                sidebar_width,
-                trailing: self.state.sidebar_side(id) == SidebarSide::Right,
-                dock: self.dock.value(now),
-                peek: self.peek.value(now),
-                compact: self.state.settings.compact_toolbar,
-                full_screen: self.window_full_screen(window),
-                titled_by_desktop: crate::window::caption_buttons::titled_by_desktop(window),
-                page_full_screen: self.full_screen_page().is_some(),
-                has_sidebar: if layout == EffectiveLayout::TopStrip {
-                    self.state
-                        .window(id)
-                        .is_some_and(|w| w.kind.shows_sidebar())
-                } else {
-                    self.has_sidebar()
-                },
-                field_hidden: self.state.minimalism_in(id)
-                    || ardia_theme::theme_look::hides("addressField")
-                    || ardia_theme::theme_look::address_field_bottom(),
-                window_radius: corner.windowed,
-                window_edge_radius: corner.current,
-            },
-            morph,
-        );
-        self.layout = Some(computed);
-        computed
     }
 
     fn begin_switch_hold(
@@ -5443,7 +5406,8 @@ impl BrowserWindowView {
         let window_full = self.window_full_screen(window);
         let page_full = self.full_screen_page().is_some();
         let menu_bar_shown = self.menu_bar_shown(window, page_full);
-        let mut layout = self.compute_layout(window, now, menu_bar_shown);
+        let bookmarks_bar = crate::bookmarks_bar::bar_height(&state, &browser, page_full);
+        let mut layout = self.compute_layout(window, now, menu_bar_shown, bookmarks_bar);
         layout.collapse_empty_header(self, private);
         let (removed, kept_by_menu_bar) =
             self.remove_in_full_screen(window, page_full, menu_bar_shown);
@@ -5460,10 +5424,11 @@ impl BrowserWindowView {
             crate::sidebar::tab_strip::reset_peek(&self.window_id);
         }
         let strip_reveal = self.strip_peek_reveal(strip_peek, &layout, window, cx, now);
-        let developer_bar =
-            crate::content::developer_bar::shows(&state, &self.window_id, &layout, page_full);
+        let in_band = layout.in_band();
+        let developer_bar = !in_band
+            && crate::content::developer_bar::shows(&state, &self.window_id, &layout, page_full);
         let full_toolbar_row = layout.toolbar;
-        let toolbar_height = (!page_full && !developer_bar).then(|| {
+        let toolbar_height = (!page_full && !developer_bar && !in_band).then(|| {
             crate::content::auto_hide::toolbar_height(
                 &state,
                 &self.host,
@@ -5492,7 +5457,7 @@ impl BrowserWindowView {
         } else {
             (full_toolbar_row - toolbar_row).max(0.0)
         };
-        let bookmarks_bar = crate::bookmarks_bar::bar_height(&state, &browser, page_full);
+        let bookmarks_bar = if in_band { 0.0 } else { bookmarks_bar };
         if bookmarks_bar > 0.0 {
             layout.toolbar += bookmarks_bar;
             self.layout = Some(layout);
@@ -5648,6 +5613,7 @@ impl BrowserWindowView {
         let dock_moving = self.dock_moving(now);
         if toolbar_gliding
             || self.peek.running(now)
+            || self.band_peek.running(now)
             || crate::sidebar::pager::settling(self.window_id.as_str())
         {
             window.request_interactive_frame();
@@ -5672,6 +5638,8 @@ impl BrowserWindowView {
         }
         self.drive_peek(&layout, peek_page_of(layout.page(), peek_lift), window, cx);
         let sidebar_edge = self.sync_sidebar_edge(&layout, window, cx);
+        let bookmarks_held = crate::bookmarks_bar::holds_band(&self.window_id, cx);
+        let band_edge = self.sync_band_peek(&layout, bookmarks_held, window, cx);
         let natives = self.attach_natives(
             &layout,
             held_page,
@@ -5735,7 +5703,7 @@ impl BrowserWindowView {
         if !crate::content::pane_handle::watches(
             &state,
             self.window_id.as_str(),
-            layout.layout,
+            &layout,
             page_full,
         ) {
             self.pane_hover = None;
@@ -5785,7 +5753,7 @@ impl BrowserWindowView {
             || matches!(popover, Some(Popover::Downloads));
         let sidebar_address_visible =
             layout.sidebar_shows_address() && (layout.sidebar.is_some() || layout.peek.is_some());
-        let toolbar_address_visible = !layout.sidebar_shows_address() && layout.toolbar > 0.0;
+        let toolbar_address_visible = !layout.sidebar_shows_address() && layout.has_toolbar();
         if !sidebar_address_visible {
             crate::window::hover_hold::clear_sidebar_field(self.window_id.as_str());
         }
@@ -6195,6 +6163,7 @@ impl BrowserWindowView {
             .children(sidebar_view)
             .children(embedded)
             .children(strip_view)
+            .children(crate::window::panes::draw_band(&chrome, window, cx))
             .when(stock_shown, |this| {
                 let under = this
                     .children(docked_resize.map(&resize_handle))
@@ -6598,6 +6567,7 @@ impl BrowserWindowView {
             })
             .children(window_controls)
             .children(floating_resize.map(&resize_handle))
+            .children(self.band_overlay(&chrome, band_edge, root_replaced, window, cx))
             .when(strip_peek, |this| {
                 this.child(tab_strip::strip_peek(
                     &chrome.ink(),

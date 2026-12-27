@@ -1,5 +1,32 @@
-use super::{ChromeLayout, HeldPageSpans, LayoutInput, PEEK_OVERRUN, Rect, ease, resting_peek};
+use super::{
+    ChromeLayout, HeldPageSpans, LayoutInput, PEEK_OVERRUN, RESIZE_HANDLE, Rect, ease, resting_peek,
+};
 use ardia_theme::layout::PageFrame;
+
+pub(super) fn resize_rect(
+    input: &LayoutInput,
+    sidebar: Option<Rect>,
+    peek: Option<Rect>,
+    rail: bool,
+    resize_top: f32,
+) -> Option<Rect> {
+    if rail {
+        return None;
+    }
+    let (dock, peek_amount) = (ease(input.dock), ease(input.peek));
+    sidebar
+        .filter(|_| dock >= 1.0)
+        .or(peek.filter(|_| peek_amount >= 1.0))
+        .map(|rect| {
+            let edge = if input.trailing { rect.x } else { rect.right() };
+            Rect::new(
+                edge - RESIZE_HANDLE / 2.0,
+                rect.y + resize_top,
+                RESIZE_HANDLE,
+                (rect.h - resize_top).max(0.0),
+            )
+        })
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FloatMorph {

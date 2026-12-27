@@ -1403,3 +1403,36 @@ fn reload_stays_visible_and_clickable_at_minimum_sidebar_width(cx: &mut TestAppC
         let _ = assert_header_clear(&browser, cx, "sidebar", &case);
     }
 }
+
+#[gpui::test]
+fn full_width_band_incognito_split_keeps_badge_on_active_pane(cx: &mut TestAppContext) {
+    let _clock = SteppedClock::start();
+    let browser = Browser::open_kind(cx, WindowKind::Incognito, |host| {
+        host.enable_page_slots();
+    });
+    cx.update(|cx| cx.set_reduce_motion(true));
+    browser.patch(cx, SettingsPatch::new().set("fullWidthToolbar", true));
+    let first = browser.new_tab(cx, "https://one.example/");
+    let second = browser.new_tab(cx, "https://two.example/");
+    browser.split_tabs(
+        cx,
+        vec![first.clone(), second.clone()],
+        ardia_state::model::Orientation::Horizontal,
+    );
+    browser.toggle_sidebar(cx);
+    browser.activate_tab(cx, &second);
+    browser.redraw(cx);
+    let window: gpui::AnyWindowHandle = browser.handle.into();
+    let count = |cx: &mut TestAppContext| {
+        browser.redraw(cx);
+        window.with_view(cx, |_, window, _| {
+            window.debug_bounds_count("url-incognito")
+        })
+    };
+    assert_eq!(count(cx), 1);
+    browser.activate_tab(cx, &first);
+    assert_eq!(count(cx), 1);
+    browser.toggle_sidebar(cx);
+    browser.activate_tab(cx, &second);
+    assert_eq!(count(cx), 1);
+}

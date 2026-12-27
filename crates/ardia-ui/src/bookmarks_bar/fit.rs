@@ -115,7 +115,7 @@ pub fn drawn_height(window: &str) -> f32 {
 }
 
 pub fn top_radius(layout: &ChromeLayout) -> f32 {
-    if layout.toolbar_row > 0.0 {
+    if layout.toolbar_row > 0.0 || layout.in_band() {
         0.0
     } else {
         layout.frame.radius

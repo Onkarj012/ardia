@@ -22,7 +22,9 @@ use crate::window::parts::PaneParts;
 
 mod draws;
 
-pub use draws::{TabStripSpec, draw_card, draw_sidebar, draw_tab_strip};
+pub use draws::{
+    TabStripSpec, draw_band, draw_card, draw_floating_band, draw_sidebar, draw_tab_strip,
+};
 
 pub struct ChromeProps {
     state: Arc<BrowserState>,

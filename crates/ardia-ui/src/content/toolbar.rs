@@ -26,10 +26,13 @@ use crate::window::chrome::Chrome;
 use crate::window::layout::Rect;
 
 mod edge_motion;
+mod full_width;
 mod incognito;
 mod little_extensions;
 mod pane;
 mod trailing;
+
+pub use full_width::{breadcrumb_x_for, plan_for, sidebar_toggle_action, sidebar_toggle_tooltip};
 
 use crate::chrome_slots::{self, SlotId};
 use trailing::{leading_width, slot_needed, trailing, trailing_row};
@@ -114,7 +117,10 @@ pub fn corner_ink(c: &Chrome) -> ToolbarInk {
     let Some(active) = c.active else {
         return ink(c);
     };
-    let Some(split) = c.state.split_of(active.id.as_str()) else {
+    let split = (!c.layout.in_band())
+        .then(|| c.state.split_of(active.id.as_str()))
+        .flatten();
+    let Some(split) = split else {
         return ink(c);
     };
     let page = c.layout.page();
@@ -1330,34 +1336,15 @@ pub fn plan(
     casting: bool,
     actions: usize,
 ) -> ToolbarPlan {
-    let field_left = breadcrumb_x(sidebar_toggle) - FIELD_TEXT_LEFT;
-    let alone = trailing_layout(row, 0, card_radius);
-    let room = card_width - field_left - FIELD_MIN_WIDTH - alone.items_right - alone.field_right;
-    let needed = minimum_slots(casting, actions);
-    let end = card_width - trailing_layout(row, needed, card_radius).field_right;
-    let minimum = PaneBadges::default().field_min(row);
-    let mut slots = items_fitting(row, room);
-    if end >= minimum + row.button {
-        slots = slots.max(needed);
-    }
-    let items = trailing_items(casting, actions, slots);
-    let trailing = trailing_layout(row, items.count(), card_radius);
-    let mut plan = ToolbarPlan {
-        leading_extra: 0.,
-        toggle_end: if sidebar_toggle {
-            toolbar::ICON_CENTERS[0] + row.button / 2.0
-        } else {
-            0.0
-        },
-        navigation_left: None,
-        items,
-        trailing,
-        field_left,
-        field_width: card_width - field_left - trailing.field_right,
-    };
-    plan.reserve_field(row, minimum, 1);
-    plan.field_width = plan.field_width.max(0.0);
-    plan
+    plan_for(
+        row,
+        card_width,
+        card_radius,
+        sidebar_toggle,
+        false,
+        casting,
+        actions,
+    )
 }
 
 pub fn toolbar_update_fit(
@@ -1588,7 +1575,10 @@ fn pane_bar(c: &Chrome, pane: PaneBar, feed: &ToolbarFeed) -> AnyElement {
         .left(px(left))
         .top_0()
         .w(px(pane.width))
-        .h(px(toolbar::row(c.state.settings.compact_toolbar).height))
+        .h(px(toolbar::row(
+            c.layout.toolbar_compact(c.state.settings.compact_toolbar),
+        )
+        .height))
         .child(chrome_slots::compose(
             SlotId::ToolbarRoot,
             window,
@@ -1619,8 +1609,12 @@ fn stock_pane_bar(
     offset: f32,
     right: Option<window_menu::ToolbarRight>,
 ) -> AnyElement {
-    let row = toolbar::row(c.state.settings.compact_toolbar);
-    let ink = ink_for(c, pane.tab.map(|t| t.as_ref()));
+    let in_band = c.layout.in_band();
+    let row = toolbar::row(c.layout.toolbar_compact(c.state.settings.compact_toolbar));
+    let ink = ink_for(
+        c,
+        (!in_band).then_some(pane.tab.map(|t| t.as_ref())).flatten(),
+    );
     let bar = Bar {
         c,
         ink,
@@ -1651,11 +1645,12 @@ fn stock_pane_bar(
         upper,
         pane.in_split.then_some(badges),
     );
-    let mut plan = plan(
+    let mut plan = plan_for(
         row,
         width,
         c.layout.frame.radius,
         sidebar_toggle,
+        in_band,
         casting,
         shown_actions,
     );
@@ -1767,10 +1762,8 @@ fn stock_pane_bar(
     }
     let navigation = |mut controls: gpui::Div| {
         if sidebar_toggle {
-            let tip = crate::content::find_bar::with_shortcut(
-                if tabs_shown { "Hide Tabs" } else { "Show Tabs" },
-                crate::keybindings::hint(c.state, "toggleSidebar"),
-            );
+            let tip = sidebar_toggle_tooltip(c.state, in_band, c.layout.sidebar_rail(), tabs_shown);
+            let click_msg = sidebar_toggle_action(in_band, c.window.id.clone());
             controls = controls.child(
                 div()
                     .debug_selector(|| "toolbar-sidebar".into())
@@ -1794,7 +1787,7 @@ fn stock_pane_bar(
                         .fills(bar.ink.hover, bar.ink.pressed)
                         .observed_control(crate::press_telemetry::dead_click::SIDEBAR_TOGGLE)
                         .tooltip(tip, c.p)
-                        .on_click(c.emit.click(Msg::command("toggleSidebar"))),
+                        .on_click(c.emit.click(click_msg)),
                     ),
             );
         }
@@ -1850,7 +1843,16 @@ fn stock_pane_bar(
         if let (Some(shown), Some(left)) = (tab, plan.navigation_left) {
             controls = controls.child(pane::navigation_button(&bar, shown, left, overflow));
         }
-        controls.children(reload)
+        let home = (in_band && !folded).then(|| {
+            full_width::home_button(
+                c,
+                &bar,
+                centers[3] + toolbar::BUTTON_PITCH,
+                pane.tab,
+                focus.clone(),
+            )
+        });
+        controls.children(reload).children(home)
     };
     controls = trailing::leading(c, tab, &plan, controls, navigation);
     if show_field && (tab.is_none() || is_new_tab_page(tab)) && edge.incognito > 0.0 {
@@ -1951,7 +1953,7 @@ fn stock_pane_bar(
             focused: pane.focused,
             body: controls.into_any_element(),
         })
-        .when(tab.is_some_and(|t| !t.url.is_empty()), |this| {
+        .when(!in_band && tab.is_some_and(|t| !t.url.is_empty()), |this| {
             this.child(
                 div()
                     .absolute()
@@ -2016,7 +2018,7 @@ pub fn toolbar(c: &Chrome, card: Rect, collapsed_height: Option<f32>) -> AnyElem
         )
     };
     if let Some((height, active)) = collapsed_height.zip(c.active) {
-        let row = toolbar::row(c.state.settings.compact_toolbar);
+        let row = toolbar::row(c.layout.toolbar_compact(c.state.settings.compact_toolbar));
         return crate::content::auto_hide::collapsed_bar(
             c,
             active,
@@ -2056,7 +2058,10 @@ pub fn toolbar(c: &Chrome, card: Rect, collapsed_height: Option<f32>) -> AnyElem
             &feed,
         );
     };
-    let Some(split) = c.state.split_of(active.id.as_str()) else {
+    let split = (!c.layout.in_band())
+        .then(|| c.state.split_of(active.id.as_str()))
+        .flatten();
+    let Some(split) = split else {
         return pane_bar(
             c,
             PaneBar {

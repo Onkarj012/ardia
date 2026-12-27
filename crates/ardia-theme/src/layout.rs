@@ -283,6 +283,7 @@ pub mod sidebar {
     pub const PINNED_TILE_RADIUS: f32 = ROW_RADIUS;
     pub const PINNED_RESTING_HAIRLINE: f32 = 0.5;
     pub const ROW_HEIGHT: f32 = 34.0;
+    pub const RAIL_WIDTH: f32 = INSET * 2.0 + ROW_HEIGHT;
     pub const ROW_GAP: f32 = 3.0;
     pub const ROW_PITCH: f32 = ROW_HEIGHT + ROW_GAP;
     pub const ROW_CONTENT_LEFT: f32 = 9.0;

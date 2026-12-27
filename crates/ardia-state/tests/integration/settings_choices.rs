@@ -2,7 +2,8 @@ use crate::common::{World, reloaded};
 use ardia_state::actions::Action;
 use ardia_state::persistence::session::{LoadOptions, session_from_doc};
 use ardia_state::settings::{
-    PageScrollBars, SETTINGS, Settings, SettingsMeta, SettingsPatch, SleepUnusedTabsAfter,
+    AutoHideChrome, PageScrollBars, SETTINGS, Settings, SettingsMeta, SettingsPatch, SidebarStyle,
+    SleepUnusedTabsAfter,
 };
 use ardia_state::state::BrowserState;
 use serde_json::{Value, json};
@@ -51,7 +52,98 @@ fn the_three_new_settings_take_mains_defaults_values_and_sync_rules() {
     assert_eq!(odd.sleep_unused_tabs_after, SleepUnusedTabsAfter::FourHours);
     assert_eq!(odd.page_scroll_bars, PageScrollBars::System);
     assert!(odd.pinned_tabs_reopen_at_pinned_url);
-    assert_eq!(SETTINGS.len(), 155);
+    assert_eq!(SETTINGS.len(), 158);
+}
+
+#[test]
+fn zen_sidebar_style_and_auto_hide_chrome_choices_sync_and_affect_sidebar_visibility() {
+    let mut w = World::new();
+    let window = w.open();
+    assert_eq!(w.state.settings.sidebar_style, SidebarStyle::Full);
+    assert!(!w.state.settings.sidebar_style.is_icons());
+    assert_eq!(w.state.settings.auto_hide_chrome, AutoHideChrome::Off);
+    assert!(!w.state.settings.auto_hide_chrome.hides_toolbar());
+    assert!(!w.state.settings.auto_hide_chrome.hides_sidebar());
+    assert!(Settings::info("sidebarStyle").expect("info").synced);
+    assert!(Settings::info("autoHideChrome").expect("info").synced);
+    assert!(w.state.sidebar_shown(window.as_str()));
+
+    w.set_setting("autoHideChrome", "sidebar");
+    assert!(w.state.sidebar_shown(window.as_str()));
+
+    w.set_setting("fullWidthToolbar", true);
+    assert!(!w.state.sidebar_shown(window.as_str()));
+
+    w.set_setting("autoHideChrome", "toolbar");
+    assert!(w.state.sidebar_shown(window.as_str()));
+
+    w.set_setting("autoHideChrome", "both");
+    assert!(!w.state.sidebar_shown(window.as_str()));
+
+    w.act(Action::ToggleSidebar {
+        window: window.clone(),
+    });
+    assert!(w.state.sidebar_shown(window.as_str()));
+
+    assert_eq!(w.state.sidebar_style(window.as_str()), SidebarStyle::Full);
+    w.act(Action::ToggleSidebarStyle {
+        window: window.clone(),
+    });
+    assert_eq!(w.state.sidebar_style(window.as_str()), SidebarStyle::Icons);
+
+    w.set_setting("sidebarStyle", "icons");
+    let second = w.open();
+    assert_eq!(w.state.sidebar_style(second.as_str()), SidebarStyle::Icons);
+    w.act(Action::ToggleSidebarStyle {
+        window: second.clone(),
+    });
+    assert_eq!(w.state.sidebar_style(second.as_str()), SidebarStyle::Full);
+    assert_eq!(w.state.sidebar_style(window.as_str()), SidebarStyle::Icons);
+}
+
+#[test]
+fn compact_mode_setting_keeps_sidebar_override_in_non_full_width_windows() {
+    let mut w = World::new();
+    w.set_setting("fullWidthToolbar", true);
+    w.set_setting("addressBar", "sidebar");
+    let arc_window = w.open();
+    assert!(!w.state.full_width_band_active(arc_window.as_str()));
+    assert!(w.state.sidebar_shown(arc_window.as_str()));
+
+    w.act(Action::ToggleSidebar {
+        window: arc_window.clone(),
+    });
+    assert!(!w.state.sidebar_shown(arc_window.as_str()));
+    assert_eq!(w.state.windows[&arc_window].auto_hide_tabs, Some(true));
+
+    w.set_setting("autoHideChrome", "sidebar");
+    assert!(!w.state.sidebar_shown(arc_window.as_str()));
+    assert_eq!(w.state.windows[&arc_window].auto_hide_tabs, Some(true));
+
+    w.set_setting("autoHideChrome", "off");
+    w.set_setting("addressBar", "toolbar");
+    let band_window = w.open();
+    let top_window = w.open();
+    w.act(Action::SetTabLayout {
+        window: Some(top_window.clone()),
+        layout: ardia_state::model::TabLayout::Top,
+    });
+    assert!(w.state.full_width_band_active(band_window.as_str()));
+    assert!(!w.state.full_width_band_active(top_window.as_str()));
+
+    w.act(Action::ToggleSidebar {
+        window: band_window.clone(),
+    });
+    w.act(Action::ToggleSidebar {
+        window: top_window.clone(),
+    });
+    assert_eq!(w.state.windows[&band_window].auto_hide_tabs, Some(true));
+    assert_eq!(w.state.windows[&top_window].auto_hide_tabs, Some(true));
+
+    w.set_setting("autoHideChrome", "sidebar");
+    assert_eq!(w.state.windows[&band_window].auto_hide_tabs, None);
+    assert!(!w.state.sidebar_shown(band_window.as_str()));
+    assert_eq!(w.state.windows[&top_window].auto_hide_tabs, Some(true));
 }
 
 #[test]

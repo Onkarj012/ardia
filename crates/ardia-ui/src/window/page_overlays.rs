@@ -148,7 +148,11 @@ impl HistoryPlacement {
                 width: layout.width,
             };
         }
-        let bar = Some(Rect::new(layout.card.x, layout.card.y, 0.0, layout.toolbar));
+        let bar = Some(if let Some(band_bar) = layout.band_toolbar_rect() {
+            Rect::new(band_bar.x, band_bar.y, 0.0, band_bar.h)
+        } else {
+            Rect::new(layout.card.x, layout.card.y, 0.0, layout.toolbar)
+        });
         HistoryPlacement {
             settled: bar,
             live: bar,
@@ -234,7 +238,7 @@ pub const LOADING_GLOW_HEIGHT: f32 = 48.0;
 pub const LOADING_GLOW_EDGE_SHARE: f32 = 0.4;
 
 pub fn loading_glow_room(layout: &ChromeLayout, toolbar_collapsed: bool) -> bool {
-    let field_in_toolbar = layout.toolbar > 0.0 && !toolbar_collapsed;
+    let field_in_toolbar = layout.has_toolbar() && !toolbar_collapsed;
     let field_in_sidebar = layout.sidebar_field && layout.sidebar.is_some();
     !field_in_toolbar && !field_in_sidebar
 }
@@ -2623,6 +2627,8 @@ mod tests {
             page_full_screen: false,
             has_sidebar: true,
             field_hidden: true,
+            full_width_rows: None,
+            full_width: Default::default(),
             window_radius: crate::window::layout::WINDOW_CORNER_RADIUS,
             window_edge_radius: crate::window::layout::WINDOW_CORNER_RADIUS,
         })

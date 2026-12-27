@@ -192,6 +192,12 @@ pub struct BrowserWindow {
         deserialize_with = "json::lenient_option"
     )]
     pub auto_hide_tabs: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "json::lenient_option"
+    )]
+    pub sidebar_style: Option<crate::settings::SidebarStyle>,
     #[serde(default, deserialize_with = "frame")]
     pub frame: Option<Frame>,
     #[serde(
@@ -288,6 +294,7 @@ impl BrowserWindow {
             active_tab_ids: IndexMap::new(),
             tab_layout: None,
             auto_hide_tabs: None,
+            sidebar_style: None,
             frame: None,
             restored_frame: None,
             maximized: false,
@@ -305,6 +312,39 @@ impl BrowserWindow {
 
     pub fn active_tab(&self) -> Option<&TabId> {
         self.active_tab_ids.get(&self.profile_id)
+    }
+
+    pub fn closed_extras(&self) -> Fields {
+        let mut extra = Fields::new();
+        if let Some(style) = self.sidebar_style {
+            extra.insert("sidebarStyle".to_owned(), crate::settings::to_json(&style));
+        }
+        extra
+    }
+
+    pub fn apply_closed_frame(&mut self, frame: &crate::closed::ClosedWindowFrame) {
+        self.frame = frame.frame;
+        self.restored_frame = frame.restored_frame;
+        self.maximized = frame.maximized;
+        self.tab_layout = frame.tab_layout;
+        self.auto_hide_tabs = frame.auto_hide_tabs;
+        self.sidebar_style = frame
+            .extra
+            .get("sidebarStyle")
+            .and_then(|value| serde_json::from_value(value.clone()).ok());
+        self.profiles_left_at = frame.profiles_left_at.clone();
+        self.emptied_profiles = frame.emptied_profiles.clone();
+    }
+
+    pub fn inherit_view_from(&mut self, source: &BrowserWindow) -> bool {
+        if let Some(style) = source.sidebar_style {
+            self.sidebar_style = Some(style);
+        }
+        if let Some(on) = source.auto_hide_tabs {
+            self.auto_hide_tabs = Some(on);
+            return true;
+        }
+        false
     }
 
     pub fn is_full_screen(&self) -> bool {

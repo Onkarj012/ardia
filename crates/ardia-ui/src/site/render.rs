@@ -22,11 +22,12 @@ use crate::window::layout::Rect;
 pub const HIDDEN_ELEMENTS_POPOVER: &str = "hiddenElements";
 
 pub fn page_anchor(c: &Chrome, sidebar_toggle: bool) -> PageAnchor {
-    let has_toolbar = c.layout.toolbar > 0.0 && !c.layout.sidebar_shows_address();
+    let has_toolbar = c.layout.has_toolbar() && !c.layout.sidebar_shows_address();
     let page = c.layout.page();
+    let bar = c.layout.toolbar_rect();
     PageAnchor {
         url_left: has_toolbar.then(|| {
-            c.layout.card.x + crate::content::toolbar::breadcrumb_x(sidebar_toggle)
+            bar.x + crate::content::toolbar::breadcrumb_x_for(sidebar_toggle, c.layout.in_band())
                 - crate::content::toolbar::FIELD_TEXT_LEFT
                 - page.x
         }),

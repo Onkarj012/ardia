@@ -127,4 +127,60 @@ impl BrowserWindowView {
     pub(crate) fn dock_moving(&self, now: Instant) -> bool {
         self.dock.running(now) || self.float_morph.running(now) || self.float_peek.running(now)
     }
+
+    pub(super) fn compute_layout(
+        &mut self,
+        window: &gpui::Window,
+        now: Instant,
+        menu_bar_shown: bool,
+        bookmarks_bar: f32,
+    ) -> ChromeLayout {
+        self.settle_float_morph(now);
+        let (width, height) = crate::scale::logical_size(window.viewport_size());
+        let id = self.window_id.as_str();
+        let layout = self.state.effective_layout(id);
+        let sidebar_width = self
+            .ui
+            .sidebar_drag
+            .unwrap_or_else(|| self.state.sidebar_width(Some(width)));
+        let corner = crate::window::layout::window_corner_in(self.host.window_corner(window));
+        let morph = crate::window::layout::FloatMorph {
+            float: self.float_morph.value(now),
+            peek: self.float_peek.value(now),
+        };
+        let settings = &self.state.settings;
+        let computed = crate::window::layout::chrome_layout_morphing(
+            crate::window::layout::LayoutInput {
+                width,
+                height,
+                layout,
+                inset: self.inset(window, menu_bar_shown),
+                sidebar_width,
+                trailing: self.state.sidebar_side(id) == ardia_state::model::SidebarSide::Right,
+                dock: self.dock.value(now),
+                peek: self.peek.value(now),
+                compact: settings.compact_toolbar,
+                full_screen: self.window_full_screen(window),
+                titled_by_desktop: crate::window::caption_buttons::titled_by_desktop(window),
+                page_full_screen: self.full_screen_page().is_some(),
+                full_width_rows: settings.full_width_toolbar.then_some(bookmarks_bar),
+                full_width: self.full_width_options(id, now),
+                has_sidebar: if layout == EffectiveLayout::TopStrip {
+                    self.state
+                        .window(id)
+                        .is_some_and(|w| w.kind.shows_sidebar())
+                } else {
+                    self.has_sidebar()
+                },
+                field_hidden: self.state.minimalism_in(id)
+                    || ardia_theme::theme_look::hides("addressField")
+                    || ardia_theme::theme_look::address_field_bottom(),
+                window_radius: corner.windowed,
+                window_edge_radius: corner.current,
+            },
+            morph,
+        );
+        self.layout = Some(computed);
+        computed
+    }
 }

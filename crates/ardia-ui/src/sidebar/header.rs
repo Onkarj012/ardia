@@ -100,7 +100,7 @@ pub fn indicator_shape(room: f32, text_width: f32, wanted: bool) -> IndicatorSha
 }
 
 pub fn downloads_in_footer(c: &Chrome) -> bool {
-    c.layout.sidebar_shows_address() || header_actions_crowded(c)
+    c.layout.sidebar_shows_address() || c.layout.in_band() || header_actions_crowded(c)
 }
 
 fn header_menu_room(c: &Chrome) -> f32 {
@@ -186,6 +186,9 @@ fn mac_indicator_overhang() -> f32 {
 }
 
 fn dia_leading_overhang(c: &Chrome) -> f32 {
+    if c.layout.in_band() {
+        return 0.0;
+    }
     if crate::window::caption_buttons::platform() == Platform::Mac {
         if c.layout.trailing {
             return 0.0;
@@ -236,6 +239,8 @@ fn header_menu_button(c: &Chrome, center: [f32; 2]) -> Option<AnyElement> {
 fn lights_y(c: &Chrome) -> f32 {
     if c.layout.sidebar_shows_address() {
         arc_row_y(c)
+    } else if c.layout.in_band() {
+        ardia_theme::layout::toolbar::REGULAR.height / 2.0
     } else {
         lights::center(c.layout.frame.inset, c.state.settings.compact_toolbar)[1]
     }
@@ -866,7 +871,8 @@ pub fn header(c: &Chrome) -> AnyElement {
             .into_any_element();
     }
     let profile_shown = !ardia_theme::theme_look::hides("profile");
-    let centred = c.layout.window_frame.full_screen || c.layout.lights_in_toolbar();
+    let centred =
+        c.layout.window_frame.full_screen || c.layout.lights_in_toolbar() || c.layout.in_band();
     let sides = if centred { 2.0 } else { 1.0 };
     let menu_room = header_menu_room(c);
     let actions_here = !downloads_in_footer(c);

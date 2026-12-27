@@ -1743,3 +1743,115 @@ fn an_untouched_bookmark_dialog_field_keeps_undo_and_redo_off_tab_history(cx: &m
     );
     assert!(browser.bounds(cx, "bookmark-dialog").is_some());
 }
+
+#[gpui::test]
+fn full_width_band_moves_only_on_empty_space_and_still_drags_bookmarks(cx: &mut TestAppContext) {
+    let sharing = super::usage_sharing::sharing_on("full-width-band-drag");
+    let browser = Browser::open(cx);
+    browser.patch(
+        cx,
+        SettingsPatch::new()
+            .set("fullWidthToolbar", true)
+            .set("bookmarksBar", "always"),
+    );
+    let tab = browser.active();
+    browser.update_page(
+        cx,
+        &tab,
+        ardia_state::actions::PageUpdate {
+            url: Some("https://page.example/".into()),
+            ..Default::default()
+        },
+    );
+    seed(&browser);
+    browser.redraw(cx);
+    let _ = sharing.take_one("window_drags_native");
+
+    let press = |at: gpui::Point<gpui::Pixels>, cx: &mut TestAppContext| {
+        let mut visual = browser.visual(cx);
+        visual.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::none());
+        visual.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::none());
+        visual.run_until_parked();
+        browser.redraw(cx);
+        sharing.take_one("window_drags_native")
+    };
+
+    let alpha = browser.drawn(cx, "bookmarks-bar-item:Alpha");
+    let work = browser.drawn(cx, "bookmarks-bar-item:Work");
+    let to = gpui::point(work.right() - gpui::px(2.), work.center().y);
+    let mut visual = browser.visual(cx);
+    visual.simulate_mouse_down(
+        alpha.center(),
+        gpui::MouseButton::Left,
+        gpui::Modifiers::none(),
+    );
+    for step in 1..=8 {
+        let t = step as f32 / 8.0;
+        let at = gpui::point(
+            alpha.center().x + (to.x - alpha.center().x) * t,
+            alpha.center().y,
+        );
+        visual.simulate_mouse_move(at, Some(gpui::MouseButton::Left), gpui::Modifiers::none());
+    }
+    visual.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+    visual.run_until_parked();
+    browser.redraw(cx);
+    assert_eq!(sharing.take_one("window_drags_native"), 0);
+    assert_eq!(bar_titles(&browser), ["Beta", "Work", "Alpha"]);
+
+    let ui = cx.update(|cx| crate::bookmarks_bar::ui_for(&browser.window, cx));
+    let other = cx
+        .update(|cx| ui.read(cx).rect("other"))
+        .expect("other bookmarks rect");
+    let other_center = gpui::point(
+        gpui::px(other.x + other.w / 2.0),
+        gpui::px(other.y + other.h / 2.0),
+    );
+    assert_eq!(press(other_center, cx), 0);
+    assert_eq!(press(other_center, cx), 0);
+
+    for selector in [
+        "toolbar-sidebar",
+        "toolbar-back",
+        "toolbar-reload",
+        "url-field",
+    ] {
+        let bounds = browser.drawn(cx, selector);
+        assert_eq!(press(bounds.center(), cx), 0, "{selector}");
+    }
+    browser.keys(cx, "escape");
+    browser.redraw(cx);
+    let home = browser.drawn(cx, "toolbar-home");
+    assert_eq!(press(home.center(), cx), 0, "toolbar-home");
+
+    let bar = browser.drawn(cx, "bookmarks-bar");
+    let last_chip = browser.drawn(cx, "bookmarks-bar-item:Alpha");
+    let empty_bookmarks = gpui::point(
+        gpui::px((f32::from(last_chip.right()) + other.x) / 2.0),
+        bar.center().y,
+    );
+    assert_eq!(press(empty_bookmarks, cx), 1);
+
+    let toolbar = browser.drawn(cx, "toolbar");
+    let empty_toolbar = gpui::point(toolbar.right() - gpui::px(2.), toolbar.center().y);
+    assert_eq!(press(empty_toolbar, cx), 1);
+
+    for i in 0..24 {
+        edits::add_url_to_bar(
+            browser.host.store(),
+            &profile(&browser),
+            &format!("Long Bookmark Title {i}"),
+            &format!("https://extra-{i}.example/"),
+        )
+        .unwrap();
+    }
+    browser.redraw(cx);
+    let overflow = cx
+        .update(|cx| ui.read(cx).rect("overflow"))
+        .expect("overflow button rect");
+    let overflow_center = gpui::point(
+        gpui::px(overflow.x + overflow.w / 2.0),
+        gpui::px(overflow.y + overflow.h / 2.0),
+    );
+    assert_eq!(press(overflow_center, cx), 0);
+}

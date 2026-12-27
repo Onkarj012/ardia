@@ -119,6 +119,12 @@ fn active_pane(c: &Chrome) -> Option<PaneBar> {
 }
 
 pub fn toolbar_anchor(layout: &ChromeLayout, bookmarks_bar: f32, pane: Option<PaneBar>) -> Anchor {
+    if let Some(band_bar) = layout.band_toolbar_rect() {
+        return Anchor::Right {
+            top: band_bar.bottom() - BELOW_TOOLBAR,
+            right: (layout.width - band_bar.right()) + RIGHT_INSET,
+        };
+    }
     let card = layout.card;
     let toolbar_bottom = card.y + layout.toolbar - bookmarks_bar;
     let Some(PaneBar { rect, bar }) = pane.filter(|_| !layout.page_full_screen) else {

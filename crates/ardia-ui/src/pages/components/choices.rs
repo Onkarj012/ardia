@@ -151,6 +151,7 @@ fn toolbar_chip_examples(p: &Palette) -> Div {
                 icon_button::TOOLBAR.box_size,
                 true,
                 false,
+                false,
                 (p.toolbar_hover, p.toolbar_pressed),
             ),
             dropping,

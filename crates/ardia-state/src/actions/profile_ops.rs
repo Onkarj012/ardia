@@ -337,6 +337,8 @@ impl Tx<'_> {
                 .collect(),
         );
         let unknown_profile = patch.0.len() < patch_len;
+        let before_settings = Arc::clone(&self.s.settings);
+        let before_defaults = self.window_auto_hide_defaults();
         let mut settings = (*self.s.settings).clone();
         let mut meta = (*self.s.settings_meta).clone();
         let applied = settings.apply(&mut meta, patch, from_sync, inferring);
@@ -374,7 +376,7 @@ impl Tx<'_> {
                 self.follow_default_page_zoom(was_zoom, page_zoom);
             }
         }
-        self.drop_window_overrides(applied.auto_hide_changed, clear_tab_layouts);
+        self.drop_window_overrides(&before_settings, &before_defaults, clear_tab_layouts);
     }
 
     fn follow_default_page_zoom(&mut self, was: f64, now: f64) {
@@ -413,45 +415,6 @@ impl Tx<'_> {
             for snapshot in self.closed_mut().snapshots_mut() {
                 if follows(snapshot.zoom) {
                     snapshot.zoom = now;
-                }
-            }
-        }
-    }
-
-    fn drop_window_overrides(&mut self, auto_hide: bool, tab_layout: bool) {
-        let overrides = |hides: &Option<bool>, layout: &Option<TabLayout>| {
-            (auto_hide && hides.is_some()) || (tab_layout && layout.is_some())
-        };
-        let overridden: Vec<WindowId> = self
-            .s
-            .windows
-            .values()
-            .filter(|w| overrides(&w.auto_hide_tabs, &w.tab_layout))
-            .map(|w| w.id.clone())
-            .collect();
-        for id in overridden {
-            if let Some(w) = self.window_mut(&id) {
-                if auto_hide {
-                    w.auto_hide_tabs = None;
-                }
-                if tab_layout {
-                    w.tab_layout = None;
-                }
-            }
-        }
-        let saved = self
-            .s
-            .closed
-            .windows
-            .iter()
-            .any(|c| overrides(&c.window.auto_hide_tabs, &c.window.tab_layout));
-        if saved {
-            for entry in &mut self.closed_mut().windows {
-                if auto_hide {
-                    entry.window.auto_hide_tabs = None;
-                }
-                if tab_layout {
-                    entry.window.tab_layout = None;
                 }
             }
         }

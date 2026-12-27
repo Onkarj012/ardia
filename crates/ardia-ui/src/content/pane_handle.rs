@@ -20,7 +20,7 @@ use crate::primitives::controls::hover_fill_tween;
 use crate::primitives::tokens::Tween;
 use crate::scale::px;
 use crate::window::chrome::Chrome;
-use crate::window::layout::Rect;
+use crate::window::layout::{ChromeLayout, Rect};
 use crate::window::page_overlays::{HAIRLINE, HudShape, hud_radius};
 
 pub const USES: &str = "split_pane_handle_uses";
@@ -80,13 +80,17 @@ fn peek_covers(state: &BrowserState, window: &str) -> bool {
     state.shown_peek(window).is_some()
 }
 
+fn toolbarless(layout: &ChromeLayout) -> bool {
+    layout.layout == EffectiveLayout::ArcSidebar || layout.in_band()
+}
+
 pub fn watches(
     state: &BrowserState,
     window: &str,
-    layout: EffectiveLayout,
+    layout: &ChromeLayout,
     page_full_screen: bool,
 ) -> bool {
-    layout == EffectiveLayout::ArcSidebar
+    toolbarless(layout)
         && !page_full_screen
         && !peek_covers(state, window)
         && state
@@ -101,7 +105,7 @@ pub fn pane_handles(
     hovered: Option<&TabId>,
 ) -> Option<AnyElement> {
     let window = c.window.id.as_str();
-    let toolbarless = c.layout.layout == EffectiveLayout::ArcSidebar;
+    let toolbarless = toolbarless(c.layout);
     let covered = peek_covers(c.state, window);
     let in_split = panes.len() > 1;
     let plate = crate::window::caption_buttons::page_corner_plate(c.layout)

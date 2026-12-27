@@ -3,7 +3,11 @@ use crate::chrome_slots::{SlotId, compose, shown_for, shown_in};
 
 pub fn sidebar_body(c: &Chrome, window: &Window) -> AnyElement {
     compose(SlotId::SidebarRoot, c.window.id.as_str(), None, || {
-        native_sidebar_body(c, window)
+        if c.layout.sidebar_rail() {
+            super::rail::rail_body(c)
+        } else {
+            native_sidebar_body(c, window)
+        }
     })
 }
 

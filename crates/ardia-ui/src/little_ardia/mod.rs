@@ -1376,6 +1376,8 @@ impl LittleArdiaWindowView {
             page_full_screen: false,
             has_sidebar: false,
             field_hidden: false,
+            full_width_rows: None,
+            full_width: Default::default(),
             window_radius,
             window_edge_radius: window_corner.current,
         });

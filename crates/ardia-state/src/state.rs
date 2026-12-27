@@ -850,11 +850,34 @@ impl BrowserState {
         ardia_theme::layout::page_frame_inset(self.settings.page_frame as f32, rules)
     }
 
+    pub fn full_width_band_active(&self, window: &str) -> bool {
+        self.settings.full_width_toolbar
+            && self.effective_layout(window) == EffectiveLayout::Sidebar
+            && self
+                .windows
+                .get(window)
+                .is_some_and(|w| w.kind.shows_sidebar())
+            && !self.minimalism_in(window)
+    }
+
+    pub fn sidebar_style(&self, window: &str) -> crate::settings::SidebarStyle {
+        self.windows
+            .get(window)
+            .and_then(|w| w.sidebar_style)
+            .unwrap_or(self.settings.sidebar_style)
+    }
+
+    pub fn default_auto_hides_tabs(&self, window: &str) -> bool {
+        self.settings.auto_hide_tabs
+            || (self.full_width_band_active(window)
+                && self.settings.auto_hide_chrome.hides_sidebar())
+    }
+
     pub fn auto_hides_tabs(&self, window: &str) -> bool {
         self.windows
             .get(window)
             .and_then(|w| w.auto_hide_tabs)
-            .unwrap_or(self.settings.auto_hide_tabs)
+            .unwrap_or_else(|| self.default_auto_hides_tabs(window))
     }
 
     pub fn sidebar_shown(&self, window: &str) -> bool {

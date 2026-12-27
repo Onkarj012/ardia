@@ -28,7 +28,7 @@ pub(super) fn leading_width(c: &Chrome, tab: Option<&Tab>) -> f32 {
         c.window.id.as_str(),
         tab.map(|t| t.id.as_str()),
     );
-    let row = toolbar::row(c.state.settings.compact_toolbar);
+    let row = toolbar::row(c.layout.toolbar_compact(c.state.settings.compact_toolbar));
     count as f32 * (row.button.max(toolbar::REGULAR.extension_button) + row.item_gap)
 }
 
@@ -45,7 +45,7 @@ impl ToolbarPlan {
         }
         let window = c.window.id.as_str();
         let key = tab.map(|t| t.id.as_str());
-        let row = toolbar::row(c.state.settings.compact_toolbar);
+        let row = toolbar::row(c.layout.toolbar_compact(c.state.settings.compact_toolbar));
         let minimum = tab
             .map(|tab| PaneBadges::new(tab, pane_owns_incognito(c, Some(tab), true)))
             .unwrap_or_default()
@@ -150,7 +150,10 @@ pub(super) fn leading(
                                 .relative()
                                 .flex_none()
                                 .w(px((plan.field_left - plan.leading_extra).max(0.)))
-                                .h(px(toolbar::row(c.state.settings.compact_toolbar).height)),
+                                .h(px(toolbar::row(
+                                    c.layout.toolbar_compact(c.state.settings.compact_toolbar),
+                                )
+                                .height)),
                         )
                         .into_any_element()
                     },

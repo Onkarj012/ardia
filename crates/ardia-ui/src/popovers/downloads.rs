@@ -546,7 +546,11 @@ impl ButtonSpot {
 
 pub(super) fn button_rect(c: &Chrome) -> Option<Rect> {
     let footer = crate::sidebar::header::downloads_in_footer(c);
-    let laid_out = button_rect_in(c.layout, footer, c.state.settings.compact_toolbar)?;
+    let laid_out = button_rect_in(
+        c.layout,
+        footer,
+        c.layout.toolbar_compact(c.state.settings.compact_toolbar),
+    )?;
     let spot = ButtonSpot::of(c.layout, footer);
     Some(super::drawn_anchor::rect(&c.window.id, spot.anchor()).unwrap_or(laid_out))
 }
@@ -586,7 +590,11 @@ pub(crate) fn button_rect_in(
     }
     let [corner_room, centre] = crate::sidebar::header_room::corner_over_peek(layout)
         .unwrap_or_else(|| {
-            let [_, y] = ardia_theme::layout::lights::center(layout.frame.inset, compact);
+            let y = if layout.in_band() {
+                ardia_theme::layout::toolbar::REGULAR.height / 2.0
+            } else {
+                ardia_theme::layout::lights::center(layout.frame.inset, compact)[1]
+            };
             [0.0, y]
         });
     Some(Rect::new(
@@ -1291,6 +1299,8 @@ mod tests {
             page_full_screen: false,
             has_sidebar: true,
             field_hidden: false,
+            full_width_rows: None,
+            full_width: Default::default(),
             window_radius: crate::window::layout::WINDOW_CORNER_RADIUS,
             window_edge_radius: crate::window::layout::WINDOW_CORNER_RADIUS,
         })

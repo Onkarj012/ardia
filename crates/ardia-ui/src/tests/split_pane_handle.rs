@@ -1448,3 +1448,31 @@ fn a_drag_from_the_handle_keeps_it_and_hides_the_other_panes_handle(cx: &mut Tes
     let split = state.split_of(first.as_str()).expect("still split");
     assert_eq!(split.tab_ids(), vec![first, second]);
 }
+
+#[gpui::test]
+fn band_mode_shows_pane_handles_for_each_split_pane(cx: &mut TestAppContext) {
+    let _clock = SteppedClock::start();
+    let browser = Browser::open_with(cx, |host| host.enable_page_slots());
+    setting(&browser, cx, "fullWidthToolbar", true);
+    assert_eq!(
+        browser.state().effective_layout(browser.window.as_str()),
+        EffectiveLayout::Sidebar
+    );
+    let (first, second) = split_pair(&browser, cx);
+    assert!(browser.view(cx, |view| view.layout.unwrap().band > 0.0));
+    assert!(browser.bounds(cx, "toolbar").is_some());
+    assert!(!on_screen(&browser, cx, "toolbar-pane-split", &first));
+    assert!(!on_screen(&browser, cx, "toolbar-pane-split", &second));
+
+    hover_pane(&browser, cx, 0);
+    assert!(on_screen(&browser, cx, "pane-handle", &first));
+    assert!(on_screen(&browser, cx, "pane-handle-split", &first));
+    assert!(on_screen(&browser, cx, "pane-handle-close", &first));
+    assert!(!on_screen(&browser, cx, "pane-handle", &second));
+
+    hover_pane(&browser, cx, 1);
+    assert!(on_screen(&browser, cx, "pane-handle", &second));
+    assert!(on_screen(&browser, cx, "pane-handle-split", &second));
+    assert!(on_screen(&browser, cx, "pane-handle-close", &second));
+    assert!(!on_screen(&browser, cx, "pane-handle", &first));
+}

@@ -2,6 +2,7 @@ pub(crate) mod active_switch;
 mod agent_mark;
 pub mod backdrop;
 pub mod backdrop_fallback;
+pub mod band_peek;
 pub mod browser_window;
 pub mod caption_buttons;
 pub mod capture;

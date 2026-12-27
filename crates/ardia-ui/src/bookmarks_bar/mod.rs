@@ -300,6 +300,22 @@ pub(crate) fn kept_for(window: &WindowId, cx: &App) -> Vec<(&'static str, usize)
     )]
 }
 
+pub fn holds_band(window: &WindowId, cx: &App) -> bool {
+    let Some(ui) = cx
+        .try_global::<BarWindows>()
+        .and_then(|all| all.0.get(window))
+    else {
+        return false;
+    };
+    let ui = ui.read(cx);
+    ui.dragging.is_some()
+        || ui.tab_spot_drag.is_some()
+        || ui.menu_open()
+        || ui.context_menu.is_some()
+        || ui.dialog.is_some()
+        || ui.prompt.is_some()
+}
+
 pub fn escape(window: &WindowId, cx: &mut App) -> bool {
     let Some(ui) = cx
         .try_global::<BarWindows>()
@@ -968,6 +984,7 @@ pub struct BarView {
     width: f32,
     ink: ToolbarInk,
     top_radius: f32,
+    pill_hover: bool,
     import_dismissed: bool,
     window_handle: AnyWindowHandle,
 }
@@ -1166,8 +1183,9 @@ impl RenderOnce for BarView {
             .items_center()
             .gap(px(fit::ITEM_GAP))
             .overflow_hidden();
+        let pill = self.pill_hover;
         if show_import {
-            row = row.child(import_button(&ctx, ink, self.window_handle));
+            row = row.child(entry::import_button(&ctx, ink, pill, self.window_handle));
         } else if children.is_empty() {
             row = row.child(
                 div()
@@ -1191,6 +1209,7 @@ impl RenderOnce for BarView {
                     active,
                     ring,
                     hidden,
+                    pill,
                     slid.get(index).copied().unwrap_or(0.0),
                     self.window_handle,
                 ));
@@ -1212,6 +1231,7 @@ impl RenderOnce for BarView {
                     ink,
                     false,
                     false,
+                    pill,
                     &p,
                     Some("More bookmarks".into()),
                     false,
@@ -1263,6 +1283,7 @@ impl RenderOnce for BarView {
                             ink,
                             active,
                             ring,
+                            pill,
                             &p,
                             None,
                             false,
@@ -1365,7 +1386,7 @@ impl RenderOnce for BarView {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn chip(
+pub(super) fn chip(
     host: &dyn UiHost,
     id: impl Into<gpui::ElementId>,
     favicon: Option<&Favicon>,
@@ -1375,6 +1396,7 @@ fn chip(
     ink: ToolbarInk,
     active: bool,
     ring: bool,
+    pill: bool,
     p: &Palette,
     tip: Option<SharedString>,
     verbatim: bool,
@@ -1399,6 +1421,7 @@ fn chip(
         fit::ITEM,
         titled && width.is_none(),
         active,
+        pill,
         (ink.hover, ink.pressed),
     );
     let base = crate::primitives::controls::IconButton::toolbar_chip_drop_target(
@@ -1430,6 +1453,9 @@ fn chip(
                     .child(title),
             )
         })
+        .when(pill, |this| {
+            this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        })
         .when_some(tip, |this, tip| this.tooltip(tooltip_raw(tip, &p)))
         .on_click(on_click)
 }
@@ -1442,6 +1468,7 @@ fn bar_item(
     active: bool,
     ring: bool,
     hidden: bool,
+    pill: bool,
     offset: f32,
     window_handle: AnyWindowHandle,
 ) -> AnyElement {
@@ -1535,6 +1562,7 @@ fn bar_item(
                     ink,
                     active,
                     ring,
+                    pill,
                     &p,
                     Some(tip),
                     true,
@@ -1570,40 +1598,6 @@ fn bar_item(
                 .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.restarted())),
             ),
         )
-        .into_any_element()
-}
-
-fn import_button(ctx: &BarCtx, ink: ToolbarInk, window_handle: AnyWindowHandle) -> AnyElement {
-    let host = Arc::clone(&ctx.host);
-    let menu = ctx.clone();
-    div()
-        .debug_selector(|| "bookmarks-bar-import".into())
-        .on_mouse_down(MouseButton::Right, move |event, _, cx| {
-            cx.stop_propagation();
-            context_menu::show(
-                &menu,
-                None,
-                native::import_button_menu(),
-                event.position,
-                window_handle,
-                cx,
-            );
-        })
-        .child(chip(
-            ctx.host.as_ref(),
-            "bookmarks-bar-import",
-            None,
-            Some("rectangle.portrait.and.arrow.right"),
-            Some("Import bookmarks".into()),
-            None,
-            ink,
-            false,
-            false,
-            &ctx.p,
-            Some("Add bookmarks from another browser".into()),
-            false,
-            move |_, _, _| host.open_utility_window(UtilityWindowKind::Import),
-        ))
         .into_any_element()
 }
 

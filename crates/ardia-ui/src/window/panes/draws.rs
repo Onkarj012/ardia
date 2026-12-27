@@ -46,6 +46,111 @@ pub fn draw_sidebar(
     })
 }
 
+fn band_contents(
+    c: &Chrome,
+    bar: Rect,
+    band: f32,
+    width: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Stateful<gpui::Div> {
+    let bookmarks = (band - bar.h).max(0.0);
+    let toolbar_rect = Rect::new(0.0, 0.0, bar.w, bar.h);
+    crate::sidebar::header::window_drag(div())
+        .id("full-width-band")
+        .size_full()
+        .relative()
+        .child(
+            div()
+                .absolute()
+                .left(px(bar.x))
+                .top_0()
+                .w(px(bar.w))
+                .h(px(bar.h))
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(gpui::hot_call!(
+                    crate::content::toolbar::toolbar,
+                    c,
+                    toolbar_rect,
+                    None
+                )),
+        )
+        .when(bookmarks > 0.0, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(px(bar.h))
+                    .w(px(width))
+                    .h(px(bookmarks))
+                    .child(crate::chrome_slots::compose(
+                        crate::chrome_slots::SlotId::BookmarksBar,
+                        c.window.id.as_str(),
+                        None,
+                        || {
+                            gpui::hot_call!(
+                                crate::bookmarks_bar::bookmarks_bar,
+                                c,
+                                width,
+                                window,
+                                cx
+                            )
+                        },
+                    )),
+            )
+        })
+}
+
+pub fn draw_band(c: &Chrome, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+    if c.layout.band <= 0.0 {
+        return None;
+    }
+    let bar = c.layout.band_toolbar_rect()?;
+    let band = c.layout.band;
+    let width = c.layout.width;
+    Some(
+        div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .w(px(width))
+            .h(px(band))
+            .child(band_contents(c, bar, band, width, window, cx))
+            .into_any_element(),
+    )
+}
+
+pub fn draw_floating_band(
+    c: &Chrome,
+    window: &mut Window,
+    cx: &mut App,
+    keep_vibrancy_active: bool,
+    painted_backdrop: Option<crate::window::backdrop_fallback::PanelFallback>,
+) -> Option<AnyElement> {
+    let rect = c.layout.band_peek()?;
+    let bar = c.layout.band_toolbar_rect()?;
+    let body = band_contents(c, bar, rect.h, rect.w, window, cx);
+    Some(
+        crate::sidebar::peek_backdrop::floating_card(
+            div()
+                .id("full-width-band-peek")
+                .debug_selector(|| "full-width-band-peek".into()),
+            c.look,
+            crate::sidebar::peek_backdrop::FloatingCard {
+                backdrop_id: "band-peek-backdrop",
+                window: [c.layout.width, c.layout.height],
+                rect,
+                radius: 0.0,
+                keep_active: keep_vibrancy_active,
+                painted: painted_backdrop,
+                elevation: 1.0,
+            },
+            body,
+        )
+        .into_any_element(),
+    )
+}
+
 pub fn draw_card(c: &Chrome, spec: &CardSpec, window: &mut Window, cx: &mut App) -> AnyElement {
     let card = spec.card;
     let toolbar_row = spec.toolbar_row;

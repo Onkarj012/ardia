@@ -483,6 +483,8 @@ fn bare_layout_on(width: f32, trailing: bool) -> crate::window::layout::ChromeLa
         page_full_screen: false,
         has_sidebar: true,
         field_hidden: false,
+        full_width_rows: None,
+        full_width: Default::default(),
         window_radius: crate::window::layout::WINDOW_CORNER_RADIUS,
         window_edge_radius: crate::window::layout::WINDOW_CORNER_RADIUS,
     })

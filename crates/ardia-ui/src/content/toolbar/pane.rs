@@ -52,7 +52,7 @@ impl PaneBadges {
     }
 
     pub fn bar_height(self, state: &BrowserState, layout: &ChromeLayout, rect: Rect) -> f32 {
-        let height = toolbar::row(state.settings.compact_toolbar).height;
+        let height = toolbar::row(layout.toolbar_compact(state.settings.compact_toolbar)).height;
         if has_lower_row(layout, rect.y) && self.fits(rect.w) && rect.h >= height {
             height
         } else {
@@ -135,13 +135,14 @@ pub fn toolbar_width(
     badges: Option<PaneBadges>,
 ) -> f32 {
     let available = if upper {
+        let span = c.layout.toolbar_span();
         let room = crate::window::caption_buttons::toolbar_corner_room(
             c.layout,
             crate::window::caption_buttons::platform(),
-            c.layout.card.w,
+            span,
         );
         let leading = (c.layout.toolbar_lights_inset() - left).max(0.0);
-        (width.min(c.layout.card.w - room - left) - leading).max(0.0)
+        (width.min(span - room - left) - leading).max(0.0)
     } else {
         width
     };

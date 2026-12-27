@@ -56,7 +56,10 @@ impl ChromeLayout {
     }
 
     fn lights_beside_the_card(&self, [center, _]: [f32; 2]) -> f32 {
-        let Some(clip) = self.sidebar_clip.filter(|_| !self.lights_in_toolbar()) else {
+        let Some(clip) = self
+            .sidebar_clip
+            .filter(|_| !self.lights_in_toolbar() && !self.in_band())
+        else {
             return 1.0;
         };
         let left = center - crate::sidebar::header::mac_lights_lead();
@@ -71,6 +74,12 @@ impl ChromeLayout {
     }
 
     pub fn lights_alpha(&self, cover: f32) -> f32 {
+        if let Some(peek) = self.band_peek() {
+            return uncovered_share(
+                peek.bottom(),
+                ardia_theme::layout::toolbar::REGULAR.height / 2.0,
+            );
+        }
         match (self.strip, self.lights) {
             (Some(_), Some([_, center])) => uncovered_share(cover, center),
             (None, Some(spot)) => self.lights_beside_the_card(spot),
@@ -115,7 +124,7 @@ impl ChromeLayout {
     }
 
     pub fn toolbar_lights_inset(&self) -> f32 {
-        if self.lights_in_toolbar() {
+        if !self.in_band() && self.lights_in_toolbar() {
             (crate::sidebar::header::mac_lights_end() - self.card.x).max(0.0)
         } else {
             0.0
@@ -123,7 +132,8 @@ impl ChromeLayout {
     }
 
     pub(crate) fn collapse_empty_header(&mut self, view: &BrowserWindowView, private: bool) {
-        if self.lights_in_toolbar()
+        if !self.in_band()
+            && self.lights_in_toolbar()
             && !private
             && view.state.profile_order.len() < 2
             && view.host.pending_update().is_none()
@@ -138,7 +148,8 @@ impl ChromeLayout {
     }
 
     pub(crate) fn align_toolbar_lights(&mut self, full_height: f32) {
-        if self.lights_in_toolbar()
+        if !self.in_band()
+            && self.lights_in_toolbar()
             && self.toolbar != full_height
             && let Some(center) = self.lights.as_mut()
         {

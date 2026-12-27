@@ -1,8 +1,10 @@
 mod docked_sidebar;
+mod full_width;
 mod traffic_lights;
 pub use traffic_lights::STRIP_LANDING_FADE;
 
 pub use docked_sidebar::FloatMorph;
+pub use full_width::{BandLayout, FullWidthOptions};
 
 use crate::content::held_viewport::HeldPageSpans;
 use crate::window::caption_buttons::WindowFrame;
@@ -60,6 +62,8 @@ pub struct LayoutInput {
     pub page_full_screen: bool,
     pub has_sidebar: bool,
     pub field_hidden: bool,
+    pub full_width_rows: Option<f32>,
+    pub full_width: FullWidthOptions,
     pub window_radius: f32,
     pub window_edge_radius: f32,
 }
@@ -80,6 +84,8 @@ pub struct ChromeLayout {
     pub first_row_top: f32,
     pub card: Rect,
     pub(crate) held: HeldPageSpans,
+    pub band: f32,
+    pub band_layout: BandLayout,
     pub toolbar: f32,
     pub toolbar_row: f32,
     pub custom_bar: bool,
@@ -215,13 +221,14 @@ impl ChromeLayout {
     }
 
     pub fn resting_peek(&self) -> Rect {
-        resting_peek(
+        let rest = resting_peek(
             self.frame,
             self.width,
             self.height,
             self.sidebar_width,
             self.trailing,
-        )
+        );
+        full_width::shift_below(rest, self.band)
     }
 
     pub fn peek_shown(&self) -> f32 {
@@ -367,6 +374,8 @@ pub fn chrome_layout_morphing(input: LayoutInput, morph: FloatMorph) -> ChromeLa
             inset: 0.0,
             dock: 0.0,
             page_full_screen: false,
+            full_width_rows: None,
+            full_width: FullWidthOptions::default(),
             ..input
         },
         FloatMorph::default(),
@@ -392,30 +401,32 @@ fn docked_layout(input: LayoutInput, morph: FloatMorph) -> ChromeLayout {
     let window_edge_radius = input.window_edge_radius.max(0.0);
     let frame = PageFrame::concentric(input.inset, window_radius);
     let inset = frame.inset;
-    let row = toolbar::row(input.compact);
-    let sidebar_width = input.sidebar_width.max(0.0);
+    let resolved = full_width::resolve_band(&input, width);
+    let band = resolved.band;
+    let full_width = resolved.full_width;
+    let rail = resolved.layout.rail;
+    let row = toolbar::row(input.compact && !full_width);
+    let sidebar_width = resolved.sidebar_width;
+    let input = LayoutInput {
+        sidebar_width,
+        ..input
+    };
     let arc = input.layout == EffectiveLayout::ArcSidebar;
     let sidebar_field = arc && !input.field_hidden;
-    let lights_y = lights::center(inset, input.compact)[1];
+    let lights_center = full_width::lights_center(&input, inset, resolved.layout.height);
     let window_frame = WindowFrame {
         full_screen: input.full_screen,
         titled_by_desktop: input.titled_by_desktop,
     };
     let caption_row = caption_row_height(arc, window_frame);
-    let header = if arc {
-        sidebar::HEADER + caption_row
-    } else {
-        sidebar::header_of(false, lights_y)
-    };
-    let first_row_top = caption_row
-        + if sidebar_field {
-            sidebar::first_row_top(true, lights_y) + ARC_FIELD_ROW + ARC_FIELD_GAP
-                - (sidebar::PINNED_TOP - sidebar::HEADER)
-        } else if arc {
-            sidebar::first_row_top(true, lights_y)
-        } else {
-            sidebar::first_row_top(false, lights_y)
-        };
+    let (header, first_row_top) = full_width::sidebar_top(
+        full_width,
+        arc,
+        sidebar_field,
+        caption_row,
+        inset,
+        lights_center[1],
+    );
     if input.layout == EffectiveLayout::TopStrip || !input.has_sidebar {
         let strip_dock = if input.layout == EffectiveLayout::TopStrip && input.has_sidebar {
             ease(input.dock)
@@ -446,6 +457,8 @@ fn docked_layout(input: LayoutInput, morph: FloatMorph) -> ChromeLayout {
             first_row_top,
             card,
             held: HeldPageSpans::new(card, card.w),
+            band: 0.0,
+            band_layout: BandLayout::default(),
             toolbar: row.height,
             toolbar_row: row.height,
             custom_bar: false,
@@ -480,24 +493,19 @@ fn docked_layout(input: LayoutInput, morph: FloatMorph) -> ChromeLayout {
         };
     }
     let dock = ease(input.dock);
-    let peek = ease(input.peek);
     let docked_left = frame.card_left_at(dock, sidebar_width);
     let (card_x, card_right) = if input.trailing {
         (inset, width - docked_left)
     } else {
         (docked_left, width - inset)
     };
+    let top = if band > 0.0 { band + inset } else { inset };
     let card = Rect::new(
         card_x,
-        inset,
+        top,
         (card_right - card_x).max(0.0),
-        height - 2.0 * inset,
+        (height - top - inset).max(0.0),
     );
-    let lights_center = if arc {
-        lights::ARC_CENTER
-    } else {
-        lights::center(inset, input.compact)
-    };
     let docked_sidebar::Placed {
         sidebar: sidebar_rect,
         clip: sidebar_clip,
@@ -506,39 +514,42 @@ fn docked_layout(input: LayoutInput, morph: FloatMorph) -> ChromeLayout {
         float_peek,
         mut light_spot,
     } = docked_sidebar::place(&input, morph, frame, lights_center);
+    let sidebar_rect = full_width::below(sidebar_rect, band);
+    let sidebar_clip = full_width::below(sidebar_clip, band);
+    let peek_rect = full_width::below(peek_rect, band);
     if let Some(rect) = peek_rect
         && light_spot.is_none()
     {
         light_spot = Some([rect.x + lights_center[0], rect.y + lights_center[1]]);
     }
-    let resize = sidebar_rect
-        .filter(|_| dock >= 1.0)
-        .or(peek_rect.filter(|_| peek >= 1.0))
-        .map(|rect| {
-            let edge = if input.trailing { rect.x } else { rect.right() };
-            Rect::new(
-                edge - RESIZE_HANDLE / 2.0,
-                rect.y + sidebar::HEADER,
-                RESIZE_HANDLE,
-                (rect.h - sidebar::HEADER).max(0.0),
-            )
-        });
+    let resize_top = if full_width { header } else { sidebar::HEADER };
+    let resize = docked_sidebar::resize_rect(&input, sidebar_rect, peek_rect, rail, resize_top);
     let reachable_spot =
         light_spot.filter(|spot| spot[0] > -lights::REACH && spot[0] < width + lights::REACH);
-    let visible_lights = traffic_lights::placement(input, lights_center, reachable_spot);
-    let on_screen_spot = reachable_spot.filter(|spot| {
-        crate::window::caption_buttons::controls_on_screen(
-            *spot,
-            width,
-            sidebar_width,
-            if arc {
-                crate::window::caption_buttons::Spot::ArcSidebar
-            } else {
-                crate::window::caption_buttons::Spot::DiaSidebar
-            },
-            window_frame,
+    let corner_card = full_width::corner_card(card, width, inset, row, full_width, resolved.layout);
+    let (visible_lights, on_screen_spot) = if full_width {
+        (
+            full_width::band_lights(input.full_screen, resolved.layout, lights_center),
+            None,
         )
-    });
+    } else {
+        let visible_lights = traffic_lights::placement(input, lights_center, reachable_spot);
+        let kind = if arc {
+            crate::window::caption_buttons::Spot::ArcSidebar
+        } else {
+            crate::window::caption_buttons::Spot::DiaSidebar
+        };
+        let on_screen_spot = reachable_spot.filter(|spot| {
+            crate::window::caption_buttons::controls_on_screen(
+                *spot,
+                width,
+                sidebar_width,
+                kind,
+                window_frame,
+            )
+        });
+        (visible_lights, on_screen_spot)
+    };
     ChromeLayout {
         layout: input.layout,
         width,
@@ -554,8 +565,10 @@ fn docked_layout(input: LayoutInput, morph: FloatMorph) -> ChromeLayout {
         first_row_top,
         card,
         held: HeldPageSpans::new(card, (width - 2.0 * inset).max(0.0)),
-        toolbar: if arc { 0.0 } else { row.height },
-        toolbar_row: if arc { 0.0 } else { row.height },
+        band,
+        band_layout: resolved.layout,
+        toolbar: if arc || full_width { 0.0 } else { row.height },
+        toolbar_row: if arc || full_width { 0.0 } else { row.height },
         custom_bar: false,
         page_full_screen: false,
         window_frame,
@@ -571,7 +584,7 @@ fn docked_layout(input: LayoutInput, morph: FloatMorph) -> ChromeLayout {
             },
             window_frame,
         )
-        .then(|| caption_corner(card, row, input.full_screen))
+        .then(|| corner_card.and_then(|rect| caption_corner(rect, row, input.full_screen)))
         .flatten(),
         peek: peek_rect,
         edge_band: frame.edge_watch_band(),
@@ -643,7 +656,7 @@ pub fn frame_drag_rects(
     let bottom_y = layout.card.bottom().clamp(top_y, h);
     let side_h = (bottom_y - top_y).max(0.0);
     let mut out = Vec::with_capacity(4);
-    if layout.strip.is_none() {
+    if layout.strip.is_none() && layout.band == 0.0 {
         push_strip(
             &mut out,
             "window-frame-drag-top",
@@ -735,6 +748,8 @@ mod fixtures {
                 page_full_screen: false,
                 has_sidebar: true,
                 field_hidden: false,
+                full_width_rows: None,
+                full_width: FullWidthOptions::default(),
                 window_radius: WINDOW_CORNER_RADIUS,
                 window_edge_radius: WINDOW_CORNER_RADIUS,
             }
@@ -1019,6 +1034,264 @@ mod tests {
         assert!(arc.first_row_top > arc.header + ARC_FIELD_ROW);
         assert!(arc.sidebar_shows_address());
         assert!(arc.sidebar_field);
+    }
+
+    fn full_width(layout: EffectiveLayout, bookmarks_bar: f32, on: bool) -> ChromeLayout {
+        chrome_layout(LayoutInput {
+            full_width_rows: on.then_some(bookmarks_bar),
+            ..input(layout, 9.0)
+        })
+    }
+
+    #[test]
+    fn the_full_width_toolbar_puts_the_card_and_sidebar_below_the_rows() {
+        let band = ardia_theme::layout::toolbar::REGULAR.height;
+        let toolbar_only = full_width(EffectiveLayout::Sidebar, 0.0, true);
+        let with_bookmarks = full_width(EffectiveLayout::Sidebar, 30.0, true);
+        assert!(toolbar_only.card.y >= band, "{:?}", toolbar_only.card);
+        assert!(
+            with_bookmarks.card.y >= band + 30.0,
+            "{:?}",
+            with_bookmarks.card
+        );
+        assert!(with_bookmarks.card.y > toolbar_only.card.y);
+        assert_eq!(with_bookmarks.sidebar.expect("sidebar").y, band + 30.0);
+        assert_eq!(with_bookmarks.page().y, with_bookmarks.card.y);
+        assert_eq!(with_bookmarks.toolbar, 0.0);
+        assert_eq!(with_bookmarks.lights.expect("lights")[1], band / 2.0);
+    }
+
+    #[test]
+    fn the_full_width_sidebar_aligns_its_first_row_with_the_card_top() {
+        let top_gap = sidebar::PINNED_TOP - sidebar::HEADER;
+        for bookmarks in [0.0, 30.0] {
+            let layout = full_width(EffectiveLayout::Sidebar, bookmarks, true);
+            let sidebar = layout.sidebar.expect("sidebar");
+            assert_eq!(layout.header, 0.0);
+            assert_eq!(sidebar.y + layout.first_row_top, layout.card.y);
+            assert!(layout.first_row_top - layout.header >= top_gap);
+        }
+        let flush = chrome_layout(LayoutInput {
+            full_width_rows: Some(0.0),
+            ..input(EffectiveLayout::Sidebar, 0.0)
+        });
+        let sidebar = flush.sidebar.expect("sidebar");
+        assert_eq!(flush.header, 0.0);
+        assert_eq!(sidebar.y + flush.first_row_top, flush.card.y + top_gap);
+    }
+
+    #[test]
+    fn the_full_width_sidebar_resizes_from_its_first_row() {
+        let layout = full_width(EffectiveLayout::Sidebar, 30.0, true);
+        let sidebar = layout.sidebar.expect("sidebar");
+        let resize = layout.resize.expect("a resize edge");
+        assert!(resize.y <= sidebar.y + layout.first_row_top);
+        assert_eq!(resize.y + resize.h, sidebar.y + sidebar.h);
+    }
+
+    #[test]
+    fn with_the_full_width_toolbar_off_the_layout_matches_the_docked_card() {
+        let off = full_width(EffectiveLayout::Sidebar, 30.0, false);
+        assert_eq!(off, chrome_layout(input(EffectiveLayout::Sidebar, 9.0)));
+        assert_eq!(off.card.y, 9.0);
+        assert_eq!(off.page().y, 50.0);
+    }
+
+    #[test]
+    fn the_full_width_toolbar_leaves_the_top_strip_and_arc_layouts_alone() {
+        for layout in [EffectiveLayout::TopStrip, EffectiveLayout::ArcSidebar] {
+            assert_eq!(
+                full_width(layout, 30.0, true),
+                full_width(layout, 30.0, false),
+                "{layout:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rail_sidebar_uses_narrow_token_width_and_disables_resize_only_in_band_mode() {
+        let rail = chrome_layout(LayoutInput {
+            full_width_rows: Some(0.0),
+            full_width: FullWidthOptions {
+                rail: true,
+                ..Default::default()
+            },
+            ..input(EffectiveLayout::Sidebar, 9.0)
+        });
+        assert!(rail.sidebar_rail());
+        assert_eq!(rail.sidebar_width, sidebar::RAIL_WIDTH);
+        assert!((48.0..=56.0).contains(&rail.sidebar_width));
+        assert_eq!(rail.sidebar.expect("rail sidebar").w, sidebar::RAIL_WIDTH);
+        assert_eq!(
+            rail.card.x,
+            rail.frame.docked_card_left(sidebar::RAIL_WIDTH)
+        );
+        assert_eq!(rail.resize, None);
+
+        let without_band = chrome_layout(LayoutInput {
+            full_width_rows: None,
+            full_width: FullWidthOptions {
+                rail: true,
+                ..Default::default()
+            },
+            ..input(EffectiveLayout::Sidebar, 9.0)
+        });
+        assert!(!without_band.sidebar_rail());
+        assert_eq!(without_band.sidebar_width, 190.0);
+        assert!(without_band.resize.is_some());
+        assert_eq!(
+            without_band,
+            chrome_layout(input(EffectiveLayout::Sidebar, 9.0))
+        );
+    }
+
+    #[test]
+    fn auto_hide_toolbar_gives_page_full_height_and_floats_band_over_page_on_reveal() {
+        let band_h = ardia_theme::layout::toolbar::REGULAR.height + 30.0;
+        let hidden = chrome_layout(LayoutInput {
+            full_width_rows: Some(30.0),
+            full_width: FullWidthOptions {
+                auto_hide: true,
+                reveal: 0.0,
+                rail: false,
+            },
+            ..input(EffectiveLayout::Sidebar, 9.0)
+        });
+        assert!(hidden.in_band());
+        assert!(hidden.band_auto_hide());
+        assert_eq!(hidden.band, 0.0);
+        assert_eq!(hidden.band_height(), band_h);
+        assert_eq!(hidden.band_peek(), None);
+        assert_eq!(hidden.toolbar, 0.0);
+        assert_eq!(hidden.card.y, 9.0);
+        assert_eq!(hidden.card.h, 949.0 - 18.0);
+        assert_eq!(hidden.page(), hidden.card);
+        assert_eq!(hidden.lights, None);
+        assert_eq!(hidden.band_toolbar_rect(), None);
+
+        let half = chrome_layout(LayoutInput {
+            full_width_rows: Some(30.0),
+            full_width: FullWidthOptions {
+                auto_hide: true,
+                reveal: 0.5,
+                rail: false,
+            },
+            ..input(EffectiveLayout::Sidebar, 9.0)
+        });
+        assert_eq!(half.card, hidden.card);
+        assert_eq!(half.page(), hidden.page());
+        let half_peek = half.band_peek().expect("sliding band");
+        assert_eq!(half_peek.w, half.width);
+        assert_eq!(half_peek.h, band_h);
+        assert!((half_peek.y - (-0.5 * band_h)).abs() < 0.01);
+        assert!((half.band_peek_shown() - 0.5).abs() < 1e-4);
+
+        let shown = chrome_layout(LayoutInput {
+            full_width_rows: Some(30.0),
+            full_width: FullWidthOptions {
+                auto_hide: true,
+                reveal: 1.0,
+                rail: false,
+            },
+            ..input(EffectiveLayout::Sidebar, 9.0)
+        });
+        assert_eq!(shown.card, hidden.card);
+        assert_eq!(shown.page(), hidden.page());
+        assert_eq!(
+            shown.band_peek(),
+            Some(Rect::new(0.0, 0.0, shown.width, band_h))
+        );
+        assert_eq!(shown.band_peek_shown(), 1.0);
+        assert!(shown.band_toolbar_rect().is_some());
+        assert_eq!(
+            shown.lights,
+            Some([
+                lights::X,
+                ardia_theme::layout::toolbar::REGULAR.height / 2.0
+            ])
+        );
+    }
+
+    #[test]
+    fn auto_hide_sidebar_uses_peek_with_active_sidebar_style() {
+        let base_hidden = LayoutInput {
+            full_width_rows: Some(0.0),
+            dock: 0.0,
+            peek: 1.0,
+            ..input(EffectiveLayout::Sidebar, 9.0)
+        };
+        let full_peek = chrome_layout(base_hidden);
+        assert_eq!(full_peek.sidebar, None);
+        assert_eq!(full_peek.card.x, 9.0);
+        assert_eq!(full_peek.card.w, 1512.0 - 18.0);
+        let full_rect = full_peek.peek.expect("full peek");
+        assert_eq!(full_rect.w, 190.0);
+        assert!(!full_peek.sidebar_rail());
+        assert!(full_peek.resize.is_some());
+
+        let rail_peek = chrome_layout(LayoutInput {
+            full_width: FullWidthOptions {
+                rail: true,
+                ..Default::default()
+            },
+            ..base_hidden
+        });
+        assert_eq!(rail_peek.sidebar, None);
+        assert_eq!(rail_peek.card, full_peek.card);
+        let rail_rect = rail_peek.peek.expect("rail peek");
+        assert_eq!(rail_rect.w, sidebar::RAIL_WIDTH);
+        assert!(rail_peek.sidebar_rail());
+        assert_eq!(rail_peek.resize, None);
+
+        let both = chrome_layout(LayoutInput {
+            full_width: FullWidthOptions {
+                auto_hide: true,
+                reveal: 1.0,
+                rail: true,
+            },
+            ..base_hidden
+        });
+        assert_eq!(both.card, Rect::new(9.0, 9.0, 1512.0 - 18.0, 949.0 - 18.0));
+        assert_eq!(both.peek.expect("independent rail peek").y, 9.0);
+        assert_eq!(
+            both.peek.expect("independent rail peek").w,
+            sidebar::RAIL_WIDTH
+        );
+        assert_eq!(
+            both.band_peek(),
+            Some(Rect::new(
+                0.0,
+                0.0,
+                1512.0,
+                ardia_theme::layout::toolbar::REGULAR.height
+            ))
+        );
+    }
+
+    #[test]
+    fn with_all_zen_settings_off_the_layout_matches_current_docked_layout() {
+        let stock = chrome_layout(input(EffectiveLayout::Sidebar, 9.0));
+        let off = chrome_layout(LayoutInput {
+            full_width_rows: None,
+            full_width: FullWidthOptions::default(),
+            ..input(EffectiveLayout::Sidebar, 9.0)
+        });
+        assert_eq!(off, stock);
+        assert!(!off.in_band());
+        assert!(!off.band_auto_hide());
+        assert_eq!(off.band_peek(), None);
+        assert!(!off.sidebar_rail());
+
+        let ignored_without_band = chrome_layout(LayoutInput {
+            full_width_rows: None,
+            full_width: FullWidthOptions {
+                auto_hide: true,
+                reveal: 1.0,
+                rail: true,
+            },
+            ..input(EffectiveLayout::Sidebar, 9.0)
+        });
+        assert_eq!(ignored_without_band, stock);
     }
 
     #[test]

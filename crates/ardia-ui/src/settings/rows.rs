@@ -216,6 +216,7 @@ pub enum When {
     StandardLayout,
     SidebarAddress,
     ToolbarAddress,
+    FullWidthToolbar,
     CentredCommandBar,
     Minimalism,
     Framed,
@@ -336,6 +337,7 @@ impl Row {
             | When::SidebarAddress
             | When::StandardLayout
             | When::ToolbarAddress
+            | When::FullWidthToolbar
             | When::CentredCommandBar
             | When::Minimalism
             | When::Framed
@@ -395,6 +397,7 @@ impl Row {
             When::ToolbarAddress => {
                 !settings.minimalism_mode && (top || settings.address_bar == AddressBar::Toolbar)
             }
+            When::FullWidthToolbar => super::platform_rows::full_width_toolbar_shown(settings, top),
             When::CentredCommandBar => {
                 !settings.minimalism_mode
                     && settings.command_bar_placement != CommandBarPlacement::Field
@@ -424,7 +427,10 @@ impl Row {
     }
 }
 
-use super::platform_rows::{ADDRESS_BAR_ACTION, AUTO_UPDATE_EXPLAINS, MAC_ONLY};
+use super::platform_rows::{
+    ADDRESS_BAR_ACTION, AUTO_HIDE_CHROME, AUTO_UPDATE_EXPLAINS, GLOWS, MAC_ONLY, PEEK_BUTTONS,
+    SELECTED_TOP_APP, SIDEBAR_STYLE, WINDOW_BUTTONS,
+};
 pub use super::platform_rows::{
     APP_ICON_PLACES, AUTO_UPDATE_TITLE, InputCapabilities, keys_for, shown_keys,
 };
@@ -555,11 +561,6 @@ const NEW_TAB_LINKS: Options = &[
     ("peek", "Peek"),
     ("littleArdia", "Little Ardia"),
 ];
-const PEEK_BUTTONS: Options = &[
-    ("top", "In the title bar"),
-    ("left", "On the left"),
-    ("right", "On the right"),
-];
 pub const CLEAN_UP: Options = &[
     ("never", "Never"),
     ("720", "12 hours"),
@@ -573,17 +574,6 @@ const MODES: Cards = &[
     ("dark", "Dark", ""),
 ];
 const STYLES: Cards = &[("glass", "Glass", ""), ("classic", "Classic", "")];
-const GLOWS: Options = &[("full", "Full"), ("soft", "Soft"), ("off", "Off")];
-const WINDOW_BUTTONS: Options = &[
-    ("native", "Native"),
-    ("trafficLights", "Traffic lights"),
-    ("hidden", "From the desktop"),
-];
-const SELECTED_TOP_APP: Options = &[
-    ("ring", "Ring"),
-    ("fill", "Fill only"),
-    ("outline", "Outline only"),
-];
 const SWITCHER_ORDERS: Cards = &[
     (
         "recent",
@@ -1088,6 +1078,18 @@ pub const ROWS: &[Row] = &[
         .says("A shorter toolbar, so pages get more room.")
         .keys("toolbar height smaller toolbar thin toolbar slim dense helium video 16:9 black bars url bar")
         .when(When::ToolbarAddress, "Put the address in the toolbar and turn off Minimalism mode"),
+    row("appearance.fullWidthToolbar", Appearance, "Toolbar", "Full-width toolbar", Toggle("fullWidthToolbar"))
+        .explains("Shows the toolbar and bookmarks across the top of the window, above the sidebar.")
+        .keys("full width toolbar full-width toolbar across top window zen multiple toolbars bookmarks bar above sidebar")
+        .when(When::ToolbarAddress, "Put the address in the toolbar and turn off Minimalism mode"),
+    row("appearance.sidebarStyle", Appearance, "Toolbar", "Sidebar style", Popup("sidebarStyle", SIDEBAR_STYLE))
+        .explains("Choose the default sidebar style for new windows: full width or icons only.")
+        .keys("sidebar style rail icon only icons narrow compact vertical tabs zen")
+        .when(When::FullWidthToolbar, "Turn on Full-width toolbar to use this"),
+    row("appearance.autoHideChrome", Appearance, "Toolbar", "Auto-hide", Popup("autoHideChrome", AUTO_HIDE_CHROME))
+        .explains("Hides the toolbar, sidebar, or both until you move the pointer to the edge.")
+        .keys("auto hide autohide compact mode zen hide toolbar hide sidebar both edge hover reveal")
+        .when(When::FullWidthToolbar, "Turn on Full-width toolbar to use this"),
     row("appearance.hideToolbarWhileScrolling", Appearance, "Toolbar", "Shrink toolbar while scrolling", Toggle("hideToolbarWhileScrolling"))
         .says("Scrolling down shrinks the toolbar to a thin strip.")
         .keys("hide toolbar auto hide toolbar toolbar hides address bar hides collapse compact scroll shrink shrinking")

@@ -606,13 +606,7 @@ impl Tx<'_> {
             .map_or_else(|| fallback.clone(), profile_ok);
         let id = self.ids.window();
         let mut w = BrowserWindow::new(id.clone(), WindowKind::Main, profile_id.clone(), self.now);
-        w.frame = entry.window.frame;
-        w.restored_frame = entry.window.restored_frame;
-        w.maximized = entry.window.maximized;
-        w.tab_layout = entry.window.tab_layout;
-        w.auto_hide_tabs = entry.window.auto_hide_tabs;
-        w.profiles_left_at = entry.window.profiles_left_at.clone();
-        w.emptied_profiles = entry.window.emptied_profiles.clone();
+        w.apply_closed_frame(&entry.window);
         let mut made = Vec::with_capacity(entry.tabs.len());
         let tabs = Arc::make_mut(&mut self.s.tabs);
         for closed in &entry.tabs {

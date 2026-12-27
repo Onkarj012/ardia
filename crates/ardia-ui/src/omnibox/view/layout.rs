@@ -23,7 +23,10 @@ pub(super) fn panel_inset(c: &Chrome, hero: bool) -> f32 {
 }
 
 pub fn field_height(c: &Chrome, variant: Variant) -> f32 {
-    let field = field_row_height(variant, c.state.settings.compact_toolbar);
+    let field = field_row_height(
+        variant,
+        c.layout.toolbar_compact(c.state.settings.compact_toolbar),
+    );
     2.0 * panel_inset(c, variant.hero()) + snap(c, field)
 }
 

@@ -319,7 +319,7 @@ impl Tx<'_> {
                 auto_hide_tabs: w.auto_hide_tabs,
                 profiles_left_at: w.profiles_left_at.clone(),
                 emptied_profiles: w.emptied_profiles.clone(),
-                extra: Default::default(),
+                extra: w.closed_extras(),
             },
             tabs: regular
                 .iter()
@@ -1077,10 +1077,10 @@ impl Tx<'_> {
             None,
             frame,
         )?;
-        if let Some(on) = source.auto_hide_tabs {
-            if let Some(w) = self.window_mut(&id) {
-                w.auto_hide_tabs = Some(on);
-            }
+        if self
+            .window_mut(&id)
+            .is_some_and(|w| w.inherit_view_from(&source))
+        {
             self.out.counts.push(("torn_off_windows_kept_auto_hide", 1));
         }
         let blank: Vec<TabId> = self.s.windows[&id]

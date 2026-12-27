@@ -35,6 +35,39 @@ pub(super) const fn address_bar_action_for(platform: Platform) -> Options {
 }
 
 pub(super) const ADDRESS_BAR_ACTION: Options = address_bar_action_for(Platform::current());
+pub(super) const GLOWS: Options = &[("full", "Full"), ("soft", "Soft"), ("off", "Off")];
+pub(super) const SIDEBAR_STYLE: Options = &[("full", "Full"), ("icons", "Icons")];
+pub(super) const AUTO_HIDE_CHROME: Options = &[
+    ("off", "Off"),
+    ("toolbar", "Toolbar"),
+    ("sidebar", "Sidebar"),
+    ("both", "Both"),
+];
+pub(super) const WINDOW_BUTTONS: Options = &[
+    ("native", "Native"),
+    ("trafficLights", "Traffic lights"),
+    ("hidden", "From the desktop"),
+];
+pub(super) const SELECTED_TOP_APP: Options = &[
+    ("ring", "Ring"),
+    ("fill", "Fill only"),
+    ("outline", "Outline only"),
+];
+pub(super) const PEEK_BUTTONS: Options = &[
+    ("top", "In the title bar"),
+    ("left", "On the left"),
+    ("right", "On the right"),
+];
+
+pub(super) fn full_width_toolbar_shown(
+    settings: &ardia_state::settings::Settings,
+    top: bool,
+) -> bool {
+    !settings.minimalism_mode
+        && !top
+        && settings.address_bar == ardia_state::settings::AddressBar::Toolbar
+        && settings.full_width_toolbar
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InputCapabilities {

@@ -247,9 +247,15 @@ impl IconButton {
         height: f32,
         titled: bool,
         open: bool,
+        pill: bool,
         fills: (Hsla, Hsla),
     ) -> Stateful<Div> {
-        Self::toolbar_surface_on(base, id, "", height, radius::toolbar(), open, fills)
+        let corner = if pill {
+            capsule(height)
+        } else {
+            radius::toolbar()
+        };
+        Self::toolbar_surface_on(base, id, "", height, corner, open, fills)
             .w_auto()
             .min_w(px(height))
             .gap(px(TOOLBAR_CHIP_GAP))
@@ -1999,6 +2005,7 @@ mod tests {
                 "chip",
                 26.0,
                 true,
+                false,
                 false,
                 (p.toolbar_hover, p.toolbar_pressed),
             )

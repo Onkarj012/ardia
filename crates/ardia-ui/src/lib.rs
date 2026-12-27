@@ -94,9 +94,19 @@ pub fn open_browser_window(
         window::saved_frame::place_like_last(&host, &state, &mut browser);
     }
     let inset = state.page_frame_inset_in(target.window_id.as_str(), browser.is_full_screen());
-    let lights = primitives::theme_bridge::traffic_light_origin(
-        ardia_theme::layout::lights::center(inset, state.settings.compact_toolbar),
-    );
+    let full_width = state.settings.full_width_toolbar
+        && state.effective_layout(target.window_id.as_str())
+            == ardia_state::model::EffectiveLayout::Sidebar
+        && browser.kind.shows_sidebar()
+        && !state.minimalism_in(target.window_id.as_str());
+    let lights = primitives::theme_bridge::traffic_light_origin(if full_width {
+        [
+            ardia_theme::layout::lights::X,
+            ardia_theme::layout::toolbar::REGULAR.height / 2.0,
+        ]
+    } else {
+        ardia_theme::layout::lights::center(inset, state.settings.compact_toolbar)
+    });
     let bounds = window::frame_bounds(browser.frame.as_ref(), window::DEFAULT_SIZE, cx);
     let mut options = window::window_options(window::WindowSpec {
         bounds,

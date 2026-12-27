@@ -107,6 +107,9 @@ pub enum Action {
     ToggleSidebar {
         window: WindowId,
     },
+    ToggleSidebarStyle {
+        window: WindowId,
+    },
     SetSidebarPeeking {
         window: WindowId,
         peeking: bool,

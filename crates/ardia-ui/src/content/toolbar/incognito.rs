@@ -33,12 +33,13 @@ pub fn incognito_cue_placement(c: &Chrome) -> IncognitoCuePlacement {
     if c.layout.strip.is_some() {
         return IncognitoCuePlacement::TabStrip;
     }
-    let has_toolbar_row = c.layout.toolbar_row > 0.0;
+    let has_toolbar_row =
+        c.layout.toolbar_row > 0.0 || c.layout.band > 0.0 || c.layout.band_peek().is_some();
     let docked_sidebar = c.layout.sidebar.is_some() && c.state.sidebar_shown(c.window.id.as_str());
     let peek_sidebar = rect_on_screen(c.layout.peek, c.layout.width);
     let sidebar_shows_field = c.layout.sidebar_field || crate::sidebar::footer::bottom_field(c);
-    let sidebar_header_can_show =
-        c.layout.sidebar_shows_address() || !ardia_theme::theme_look::hides("profile");
+    let sidebar_header_can_show = c.layout.header > ardia_theme::layout::sidebar::INSET
+        && (c.layout.sidebar_shows_address() || !ardia_theme::theme_look::hides("profile"));
     let sidebar_can_show = sidebar_shows_field || sidebar_header_can_show;
     let use_sidebar = sidebar_can_show
         && (docked_sidebar
@@ -118,6 +119,9 @@ pub fn floating_incognito_overlay(c: &Chrome, card: Rect) -> Option<AnyElement> 
 
 pub fn toolbar_incognito_owner(c: &Chrome) -> Option<TabId> {
     let active = c.active?;
+    if c.layout.in_band() {
+        return Some(active.id.clone());
+    }
     let Some(split) = c.state.split_of(active.id.as_str()) else {
         return Some(active.id.clone());
     };

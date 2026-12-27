@@ -157,8 +157,9 @@ fn incognito(c: &Chrome) -> bool {
 }
 
 pub fn url_anchor(c: &Chrome) -> UrlAnchor {
-    let card = c.layout.card;
-    let row = toolbar::row(c.state.settings.compact_toolbar);
+    let rect = c.layout.toolbar_rect();
+    let in_band = c.layout.in_band();
+    let row = toolbar::row(c.layout.toolbar_compact(c.state.settings.compact_toolbar));
     let sidebar_toggle =
         c.layout.layout != EffectiveLayout::TopStrip && c.window.kind.shows_sidebar();
     let active = c.active.map(|t| &t.id);
@@ -168,13 +169,14 @@ pub fn url_anchor(c: &Chrome) -> UrlAnchor {
     let corner_room = crate::window::caption_buttons::toolbar_corner_room(
         c.layout,
         crate::window::caption_buttons::platform(),
-        card.w,
+        rect.w,
     );
-    let mut plan = crate::content::toolbar::plan(
+    let mut plan = crate::content::toolbar::plan_for(
         row,
-        (card.w - corner_room).max(0.0),
+        (rect.w - corner_room).max(0.0),
         c.layout.frame.radius,
         sidebar_toggle,
+        in_band,
         casting,
         feed.actions_of(&c.window.profile_id).len(),
     );
@@ -182,15 +184,15 @@ pub fn url_anchor(c: &Chrome) -> UrlAnchor {
         plan.reserve_plugins(c, c.active.map(|tab| tab.as_ref()));
     }
     UrlAnchor {
-        left: card.x + plan.field_left,
-        top: card.y,
+        left: rect.x + plan.field_left,
+        top: rect.y,
         width: plan.field_width,
     }
 }
 
 pub fn url_field_shape(c: &Chrome) -> Option<(Rect, f32)> {
     let anchor = url_anchor(c);
-    let row = toolbar::row(c.state.settings.compact_toolbar);
+    let row = toolbar::row(c.layout.toolbar_compact(c.state.settings.compact_toolbar));
     (anchor.width > 0.0).then(|| {
         (
             Rect::new(
@@ -264,13 +266,14 @@ pub fn panel_frame(c: &Chrome, variant: Variant, has_results: bool) -> Frame {
                     SecurityState::Insecure | SecurityState::Dangerous
                 )
             });
+            let toolbar_rect = c.layout.toolbar_rect();
             let caption_room = crate::window::caption_buttons::toolbar_corner_room(
                 c.layout,
                 crate::window::caption_buttons::platform(),
-                c.layout.card.w,
+                toolbar_rect.w,
             );
             let reach = if caption_room > 0.0 {
-                c.layout.card.right() - caption_room + crate::omnibox::frame::WINDOW_MARGIN
+                toolbar_rect.right() - caption_room + crate::omnibox::frame::WINDOW_MARGIN
             } else {
                 width
             };
@@ -745,7 +748,7 @@ fn body(
     width: f32,
 ) -> gpui::Div {
     let panel = command.as_ref().map(|(panel, _)| *panel);
-    let compact = c.state.settings.compact_toolbar;
+    let compact = c.layout.toolbar_compact(c.state.settings.compact_toolbar);
     let hero = variant.hero();
     let dropdown = variant == Variant::Dropdown;
     let field = match command {
